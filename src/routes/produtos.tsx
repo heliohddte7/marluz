@@ -30,7 +30,7 @@ export const Route = createFileRoute("/produtos")({
   notFoundComponent: () => <p className="p-10 text-center">Catálogo não encontrado.</p>,
 });
 
-const effective = (p: { price: number; salePrice?: number | null }) => p.salePrice ?? p.price;
+const effective = (p: { price: number; salePrice?: number | null | undefined }) => p.salePrice ?? p.price;
 
 function Produtos() {
   const { categories, products } = Route.useLoaderData();
