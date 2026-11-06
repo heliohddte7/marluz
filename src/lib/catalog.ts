@@ -8,7 +8,7 @@ import { demoProducts } from "@/data/demo/products";
 export interface CatalogRepository {
   listCategories(): Promise<Category[]>;
   getCategoryBySlug(slug: string): Promise<Category | null>;
-  listProducts(filter?: { categoryId?: string; featured?: boolean; search?: string }): Promise<ProductWithVariants[]>;
+  listProducts(filter?: { categoryId?: string | undefined; featured?: boolean | undefined; search?: string | undefined }): Promise<ProductWithVariants[]>;
   getProductBySlug(slug: string): Promise<ProductWithVariants | null>;
 }
 

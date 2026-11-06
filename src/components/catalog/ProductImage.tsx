@@ -2,7 +2,7 @@ import type { ProductImage as Img } from "@/types/catalog";
 import { cn } from "@/lib/utils";
 
 // Placeholder leve quando não há foto; selo "Imagem demonstrativa" sempre que isDemo.
-export function ProductImage({ image, className }: { image?: Img; className?: string }) {
+export function ProductImage({ image, className }: { image?: Img | undefined; className?: string }) {
   return (
     <div className={cn("relative aspect-[3/4] overflow-hidden bg-placeholder", className)}>
       {image?.url ? (

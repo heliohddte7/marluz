@@ -31,7 +31,7 @@ export interface Product {
   brand: string;
   images: ProductImage[];
   price: number;
-  salePrice?: number | null;
+  salePrice?: number | null | undefined;
   status: PublicationStatus;
   trackStock: boolean;
   /** Estoque mínimo padrão do produto (0 permitido). */
@@ -53,7 +53,7 @@ export interface ProductVariant {
   quantity: number;
   reserved: number;
   /** undefined/null = herda o padrão do produto; 0 = substituição explícita. */
-  minStock?: number | null;
+  minStock?: number | null | undefined;
   status: VariantStatus;
 }
 

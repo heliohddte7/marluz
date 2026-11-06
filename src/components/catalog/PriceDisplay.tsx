@@ -1,7 +1,7 @@
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export function PriceDisplay({ price, salePrice, size = "sm" }: { price: number; salePrice?: number | null; size?: "sm" | "lg" }) {
+export function PriceDisplay({ price, salePrice, size = "sm" }: { price: number; salePrice?: number | null | undefined; size?: "sm" | "lg" }) {
   const onSale = salePrice != null && salePrice < price;
   return (
     <div className={cn("flex items-baseline gap-2", size === "lg" ? "text-2xl" : "text-sm")}>

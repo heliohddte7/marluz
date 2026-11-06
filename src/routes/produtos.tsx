@@ -8,14 +8,14 @@ interface Search { q?: string | undefined; categoria?: string | undefined; ordem
 
 export const Route = createFileRoute("/produtos")({
   validateSearch: (s: Record<string, unknown>): Search => ({
-    q: typeof s.q === "string" && s.q ? s.q : undefined,
-    categoria: typeof s.categoria === "string" && s.categoria ? s.categoria : undefined,
-    ordem: s.ordem === "menor" || s.ordem === "maior" ? s.ordem : undefined,
+    q: typeof s["q"] === "string" && s["q"] ? s["q"] : undefined,
+    categoria: typeof s["categoria"] === "string" && s["categoria"] ? s["categoria"] : undefined,
+    ordem: s["ordem"] === "menor" || s["ordem"] === "maior" ? s["ordem"] : undefined,
   }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => ({
     categories: await catalog.listCategories(),
-    products: await catalog.listProducts({ search: deps.q }),
+    products: await catalog.listProducts({ search: deps["q"] }),
   }),
   head: () => ({
     meta: [
