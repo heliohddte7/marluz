@@ -4,7 +4,7 @@ import { ProductGrid } from "@/components/catalog/ProductGrid";
 import { Breadcrumbs } from "@/components/catalog/Breadcrumbs";
 
 type Ordem = "relevancia" | "menor" | "maior";
-interface Search { q?: string; categoria?: string; ordem?: Ordem }
+interface Search { q?: string | undefined; categoria?: string | undefined; ordem?: Ordem | undefined }
 
 export const Route = createFileRoute("/produtos")({
   validateSearch: (s: Record<string, unknown>): Search => ({
