@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- UI reads data only through `catalog` in `src/lib/catalog.ts` (CatalogRepository); never import `src/data/demo` from components/routes — keeps backend swappable.
+- Stock status logic lives only in `src/lib/stock.ts` and is display-only; critical stock/auth rules belong in the backend.
+- Categories come from data, never hardcoded in components — admin will manage them later.
+- Store settings (name, WhatsApp, currency) live in `src/config/store.ts` — single place to configure.
+- Portability notes for GitHub/Vercel are kept in `docs/ARQUITETURA.md`.
