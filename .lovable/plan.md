@@ -1,11 +1,14 @@
 # Mar Luz — Etapa 2: Painel administrativo de produtos
 
-## Decisão necessária antes de executar
-Sim, dá para conectar um **Supabase externo** a este projeto. Só a dona da conta pode fazer isso, em Configurações do projeto → General → External Supabase → Connect. Não dá para fazer pelo chat.
-- **Opção A — Supabase externo (sua preferência):** o banco, o login e as imagens ficam na sua própria conta. O plano gratuito do Supabase atende esta etapa. O plano Pro custa cerca de US$ 25 por mês e só seria preciso com mais volume ou para ter backup diário. A troca de hospedagem fica mais simples depois.
-- **Opção B — Lovable Cloud:** tem a mesma base técnica e não precisa de conta externa. O uso é cobrado pelo consumo na Lovable.
+## Infraestrutura escolhida: Supabase externo (Opção A)
+Nenhum projeto Supabase será criado automaticamente, e o Lovable Cloud não será ativado.
 
-O código será o mesmo nas duas opções, porque usa só recursos padrão do Supabase (banco, login, armazenamento e regras de acesso). A execução só começa depois da conexão escolhida.
+**Como conectar:**
+1. Crie um projeto em supabase.com. Região sugerida: São Paulo (sa-east-1). O plano gratuito atende esta etapa.
+2. Aqui na Lovable, abra Configurações do projeto → General → External Supabase → Connect e autorize o projeto criado.
+3. Me avise quando terminar. Antes de escrever qualquer código, vou confirmar que a conexão está ativa, verificando se as chaves estão presentes e se o banco responde.
+
+A implementação só começa depois de duas coisas: a conexão confirmada e este plano aprovado.
 
 ## 1. Avaliação da arquitetura atual
 - As telas já leem os dados só por meio de `catalog` (o contrato CatalogRepository), e as regras de estoque estão em `lib/stock.ts`. Isso permite trocar a fonte de dados sem mexer nas telas.
@@ -48,7 +51,7 @@ user_roles (user_id -> auth.users, role ENUM(admin)) + função has_role()
   - Gravação só para quem tem a permissão de administradora.
   - Nenhuma gravação pública.
 - **Proteção do painel:** as rotas `/admin/*` ficam numa área protegida que exige login e a permissão de administradora. Cada função do servidor também confere a sessão, e o banco aplica as regras de acesso de novo.
-- **Imagens:** um local de armazenamento público para leitura (`product-images`), com envio, troca e exclusão só para administradoras. O tamanho máximo fica configurável (padrão de 5 MB). Formatos aceitos: JPG, PNG e WebP.
+- **Imagens:** um local de armazenamento privado (`product-images`), detalhado na seção 7b. Envio, troca e exclusão só para administradoras. O tamanho máximo fica configurável (padrão de 5 MB). Formatos aceitos: JPG, PNG e WebP.
 - **Primeira administradora:** ela cria o usuário pelo painel do Supabase (Authentication → Add user) e depois roda uma linha SQL documentada para dar a permissão. Nenhuma credencial fica no código.
 
 ## 5. Telas do painel (layout próprio, com menu lateral que vira gaveta no celular)
@@ -72,7 +75,7 @@ user_roles (user_id -> auth.users, role ENUM(admin)) + função has_role()
 - **Os 8 produtos demonstrativos:**
   - Não vão para o banco comercial.
   - Os arquivos continuam no projeto como referência.
-  - A loja passa a mostrar só o catálogo real. Se o banco estiver vazio, aparece um aviso de "Em breve".
+  - A loja continua em modo demonstrativo até a sua aprovação, como explicado na seção 7b.
 - **Testes e migração:**
   - Um arquivo opcional e separado de carga de dados para testes, que só é executado se você aprovar. Ele cria produtos marcados como teste, que podem ser arquivados depois.
   - Um passo a passo para cadastrar o catálogo real.
@@ -86,7 +89,44 @@ user_roles (user_id -> auth.users, role ENUM(admin)) + função has_role()
   - **Saídas com variantes:** se você remover uma variante que já existe, ela é desativada em vez de apagada, para preservar o histórico futuro.
   - **Supabase externo:** se você conectar seu próprio Supabase, as migrações precisam ser aplicadas na sua conta. O caminho é documentado.
 
+## 7b. Ajustes da revisão
+
+**Transição do catálogo demonstrativo**
+- A escolha da fonte do catálogo fica num ajuste central (`catalogSource: "demo" | "database"`, em `config/store.ts`). As duas fontes seguem o mesmo contrato CatalogRepository.
+- O padrão continua "demo" até você validar o painel e aprovar a troca. Enquanto isso, a loja pública segue igual à Etapa 1.
+- Os produtos fictícios nunca são gravados no banco, então os dois catálogos não se misturam.
+- O painel sempre trabalha com o banco real e mostra um aviso quando a loja ainda está em modo demonstrativo.
+
+**Segurança e permissões**
+- Todas as tabelas expostas têm RLS ativada e permissões explícitas: leitura para visitantes só onde houver uma regra pública, e gravação só para a administradora.
+- As variantes e imagens de um produto só podem ser lidas por visitantes quando o produto está "active" e a categoria dele está ativa. Isso vale para todos os metadados.
+- **Imagens:** o local de armazenamento é **privado**.
+  - Uma regra de leitura libera um arquivo para visitantes só quando ele pertence a um produto ativo.
+  - A loja exibe as fotos por links assinados, gerados no servidor e com validade (por exemplo, 24 h).
+  - Fotos de produtos em rascunho ou arquivados não ficam acessíveis ao público.
+  - Limitação documentada: um link já gerado continua válido até expirar, mesmo que o produto seja despublicado. Por isso a validade é curta e configurável.
+- **Tabela `user_roles`:**
+  - RLS ativada, sem nenhuma regra de gravação. Só a gestão direta pelo painel do Supabase consegue alterá-la.
+  - Uma usuária logada só consegue ler a própria linha.
+- **Função `has_role()`:**
+  - Usa `SECURITY DEFINER`, com `search_path` fixado em `public` e retorno apenas de verdadeiro ou falso.
+  - A permissão de execução é retirada de visitantes e dada só a usuárias logadas.
+
+**Autenticação administrativa**
+- A sessão fica no navegador, guardada pelo cliente oficial do Supabase. Cada chamada às funções do servidor envia o token de acesso da sessão.
+- No servidor, um verificador confere o token a cada operação e cria um cliente com a identidade da administradora. Assim, todas as gravações respeitam as regras de acesso do banco.
+- Depois, cada operação do painel confere `has_role(admin)` antes de agir.
+- A chave privilegiada não é usada em nenhuma função do painel.
+- O fluxo completo (sessão no navegador → token na chamada → verificação no servidor → regras do banco) fica documentado em `docs/ARQUITETURA.md`.
+
+**Integridade das variantes**
+- Ao salvar, as variantes existentes são atualizadas pelo `id`, não recriadas. Só combinações novas geram variantes novas.
+- Remover uma variante que já existe a desativa, sem apagar. Assim, as imagens associadas continuam ligadas a ela.
+- Uma regra no banco impede ativar um produto, ou mantê-lo ativo, sem ao menos uma variante ativa válida. O formulário mostra a mensagem correspondente.
+- Imagens ligadas a uma variante desativada continuam ligadas e voltam a aparecer se ela for reativada.
+
 ## 8. Sequência (para economizar créditos)
+0. Orientar a conexão do Supabase externo e confirmar que ela funciona.
 1. Conectar a infraestrutura e criar uma migração única: tabelas, restrições, regras de acesso, permissões, armazenamento de imagens e função `has_role`.
 2. Tipos, a nova implementação de CatalogRepository e os ajustes mínimos nas telas públicas.
 3. Login, área protegida e layout do painel.
