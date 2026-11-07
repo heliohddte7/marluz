@@ -82,7 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Maison Íris — Moda íntima feminina" },
+      { title: "Mar Luz — Moda íntima feminina" },
       { name: "description", content: "Loja demonstrativa de moda íntima feminina." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

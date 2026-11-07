@@ -10,7 +10,7 @@ export const Route = createFileRoute("/categoria/$slug")({
     return { category, products: await catalog.listProducts({ categoryId: category.id }) };
   },
   head: ({ loaderData }) => {
-    const t = loaderData ? `${loaderData.category.name} — Maison Íris` : "Categoria — Maison Íris";
+    const t = loaderData ? `${loaderData.category.name} — Mar Luz` : "Categoria — Mar Luz";
     const d = loaderData?.category.description ?? "Peças de moda íntima feminina.";
     return { meta: [{ title: t }, { name: "description", content: d }, { property: "og:title", content: t }, { property: "og:description", content: d }] };
   },

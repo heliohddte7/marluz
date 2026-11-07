@@ -7,9 +7,9 @@ import { ProductGrid } from "@/components/catalog/ProductGrid";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Maison Íris — Moda íntima feminina" },
+      { title: "Mar Luz — Moda íntima feminina" },
       { name: "description", content: "Lingerie, conjuntos e pijamas com delicadeza e conforto." },
-      { property: "og:title", content: "Maison Íris — Moda íntima feminina" },
+      { property: "og:title", content: "Mar Luz — Moda íntima feminina" },
       { property: "og:description", content: "Lingerie, conjuntos e pijamas com delicadeza e conforto." },
     ],
   }),

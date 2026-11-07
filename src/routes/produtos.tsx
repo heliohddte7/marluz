@@ -19,9 +19,9 @@ export const Route = createFileRoute("/produtos")({
   }),
   head: () => ({
     meta: [
-      { title: "Todos os produtos — Maison Íris" },
+      { title: "Todos os produtos — Mar Luz" },
       { name: "description", content: "Catálogo completo de moda íntima: sutiãs, calcinhas, conjuntos e pijamas." },
-      { property: "og:title", content: "Todos os produtos — Maison Íris" },
+      { property: "og:title", content: "Todos os produtos — Mar Luz" },
       { property: "og:description", content: "Catálogo completo de moda íntima feminina." },
     ],
   }),
