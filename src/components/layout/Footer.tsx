@@ -16,7 +16,7 @@ export function Footer({ categories }: { categories: Category[] }) {
         </div>
         <div className="text-sm text-muted-foreground">
           <p className="mb-4 text-xs uppercase tracking-widest">Atendimento</p>
-          <p>{storeConfig.email}</p>
+          <a href={`mailto:${storeConfig.email}`} className="break-all hover:text-foreground">{storeConfig.email}</a>
           <p className="mt-4 text-xs">Institucional, políticas e contato: em breve.</p>
         </div>
       </div>

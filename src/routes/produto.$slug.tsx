@@ -16,7 +16,7 @@ export const Route = createFileRoute("/produto/$slug")({
     return { product, category: categories.find((c) => c.id === product.categoryId) ?? null };
   },
   head: ({ loaderData }) => {
-    const t = loaderData ? `${loaderData.product.name} — Maison Íris` : "Produto — Maison Íris";
+    const t = loaderData ? `${loaderData.product.name} — Mar Luz` : "Produto — Mar Luz";
     const d = loaderData?.product.description ?? "Peça de moda íntima feminina.";
     return { meta: [{ title: t }, { name: "description", content: d }, { property: "og:title", content: t }, { property: "og:description", content: d }, { property: "og:type", content: "product" }] };
   },
