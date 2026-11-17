@@ -1,6 +1,6 @@
 // Contratos de dados do catálogo. Espelham a futura estrutura persistente.
 
-export type PublicationStatus = "draft" | "published" | "archived";
+export type PublicationStatus = "draft" | "active" | "archived";
 export type VariantStatus = "active" | "inactive";
 export type StockStatus = "out_of_stock" | "low_stock" | "normal";
 

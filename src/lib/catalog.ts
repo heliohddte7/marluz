@@ -1,6 +1,8 @@
 import type { Category, ProductWithVariants } from "@/types/catalog";
 import { demoCategories } from "@/data/demo/categories";
 import { demoProducts } from "@/data/demo/products";
+import { storeConfig } from "@/config/store";
+import { dbGetProduct, dbListCategories, dbListProducts } from "@/server/catalog.functions";
 
 // Contrato único de acesso a dados. As telas só usam `catalog`.
 // Para trocar por Supabase externo ou outro backend, crie outra implementação
@@ -23,15 +25,26 @@ const demoRepository: CatalogRepository = {
     const q = filter.search?.trim().toLowerCase();
     return demoProducts.filter(
       (p) =>
-        p.status === "published" &&
+        p.status === "active" &&
         (!filter.categoryId || p.categoryId === filter.categoryId) &&
         (!filter.featured || p.featured) &&
         (!q || p.name.toLowerCase().includes(q)),
     );
   },
   async getProductBySlug(slug) {
-    return demoProducts.find((p) => p.slug === slug && p.status === "published") ?? null;
+    return demoProducts.find((p) => p.slug === slug && p.status === "active") ?? null;
   },
 };
 
-export const catalog: CatalogRepository = demoRepository;
+// Catálogo real (banco). As regras de acesso do banco só devolvem itens publicados.
+const databaseRepository: CatalogRepository = {
+  listCategories: () => dbListCategories(),
+  async getCategoryBySlug(slug) {
+    return (await dbListCategories()).find((c) => c.slug === slug) ?? null;
+  },
+  listProducts: (filter = {}) => dbListProducts({ data: filter }),
+  getProductBySlug: (slug) => dbGetProduct({ data: { slug } }),
+};
+
+// Fonte escolhida em config/store.ts (catalogSource). Nunca mistura demo e real.
+export const catalog: CatalogRepository = storeConfig.catalogSource === "database" ? databaseRepository : demoRepository;

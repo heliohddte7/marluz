@@ -18,7 +18,7 @@ const variants = (productId: string, sku: string, list: V[]): ProductVariant[] =
     status: "active",
   }));
 
-const base = { brand: "Maison Demo", status: "published" as const, trackStock: true, createdAt: now, updatedAt: now };
+const base = { brand: "Maison Demo", status: "active" as const, trackStock: true, createdAt: now, updatedAt: now };
 
 export const demoProducts: ProductWithVariants[] = [
   {
