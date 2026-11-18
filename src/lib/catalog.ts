@@ -2,7 +2,7 @@ import type { Category, ProductWithVariants } from "@/types/catalog";
 import { demoCategories } from "@/data/demo/categories";
 import { demoProducts } from "@/data/demo/products";
 import { storeConfig } from "@/config/store";
-import { dbGetProduct, dbListCategories, dbListProducts } from "@/server/catalog.functions";
+import { dbGetProduct, dbListCategories, dbListProducts } from "@/lib/db/catalog.functions";
 
 // Contrato único de acesso a dados. As telas só usam `catalog`.
 // Para trocar por Supabase externo ou outro backend, crie outra implementação
