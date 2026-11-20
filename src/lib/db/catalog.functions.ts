@@ -11,7 +11,7 @@ export const dbListCategories = createServerFn({ method: "GET" }).handler(async 
   return data.map(toCategory);
 });
 
-async function loadProducts(filter: { categoryId?: string; featured?: boolean; search?: string; slug?: string }) {
+async function loadProducts(filter: { categoryId?: string | undefined; featured?: boolean | undefined; search?: string | undefined; slug?: string | undefined }) {
   const sb = createPublicClient();
   let q = sb.from("products").select("*").eq("status", "active").order("created_at", { ascending: false });
   if (filter.categoryId) q = q.eq("category_id", filter.categoryId);

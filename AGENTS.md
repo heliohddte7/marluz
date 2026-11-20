@@ -35,3 +35,9 @@ use the editor.
 - Categories come from data, never hardcoded in components — admin will manage them later.
 - Store settings (name, WhatsApp, currency) live in `src/config/store.ts` — single place to configure.
 - Portability notes for GitHub/Vercel are kept in `docs/ARQUITETURA.md`.
+
+## Project rules (Stage 2)
+- Catalog data source is selected only by `storeConfig.catalogSource`; demo and database catalogs never mix — keeps the approved storefront until explicit switch.
+- Admin writes go through `src/lib/db/admin.functions.ts` (requireSupabaseAuth + has_role check, user-scoped client, never service role) — defense in depth with RLS.
+- Product saves use the `admin_save_product` RPC, updating variants by id and deactivating removed ones — preserves variant identity for future stock history.
+- Product images live in the private `product-images` bucket and are served via server-signed URLs — unpublished photos stay private.

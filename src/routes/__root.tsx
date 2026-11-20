@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useLocation,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -16,6 +17,7 @@ import { Header } from "../components/layout/Header";
 import { Footer } from "../components/layout/Footer";
 import { WhatsAppButton } from "../components/layout/WhatsAppButton";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -122,16 +124,18 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { categories } = Route.useLoaderData();
+  const isAdmin = useLocation({ select: (l) => l.pathname.startsWith("/admin") });
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Header categories={categories} />
+      {!isAdmin && <Header categories={categories} />}
       <main>
         <Outlet />
       </main>
-      <Footer categories={categories} />
-      <WhatsAppButton />
+      {!isAdmin && <Footer categories={categories} />}
+      {!isAdmin && <WhatsAppButton />}
+      <Toaster />
     </QueryClientProvider>
   );
 }

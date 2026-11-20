@@ -27,11 +27,12 @@ function Categorias() {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!edit) return;
+    if (!edit) return undefined;
     if (!edit.name.trim()) return toast.error("Informe o nome.");
     const slug = edit.slug || slugify(edit.name);
     if (edit.id && wouldCreateCycle(edit.id, edit.parent_id, new Map(cats.map((c) => [c.id, c.parent_id])))) return toast.error("Uma categoria não pode ficar dentro dela mesma ou de uma subcategoria sua.");
     if (await run(() => save({ data: { ...edit, slug } }), "Categoria salva.")) setEdit(null);
+    return undefined;
   }
   function move(c: Cat, dir: -1 | 1) {
     const siblings = cats.filter((x) => x.parent_id === c.parent_id).sort((a, b) => a.display_order - b.display_order);
