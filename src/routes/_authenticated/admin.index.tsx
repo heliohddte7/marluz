@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { adminListProducts } from "@/lib/db/admin.functions";
@@ -24,7 +24,10 @@ function Dashboard() {
   ] as const;
   return (
     <div>
-      <h1 className="mb-8 text-4xl">Resumo</h1>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-4xl">Resumo</h1>
+        <Link to="/admin/estoque" className="border border-border px-4 py-2 text-xs uppercase tracking-widest hover:bg-secondary">Gerenciar estoque</Link>
+      </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {cards.map(([l, n]) => (
           <div key={l} className="border border-border p-5">

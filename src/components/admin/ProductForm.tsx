@@ -1,4 +1,4 @@
-import { useNavigate, useBlocker } from "@tanstack/react-router";
+import { Link, useNavigate, useBlocker } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowUp, Star, Trash2 } from "lucide-react";
@@ -85,12 +85,15 @@ export function ProductForm({ initial }: { initial?: ProductFormInitial | null }
       const res = await save({ data: {
         id, name: f.name.trim(), slug: f.slug || slugify(f.name), sku_base: f.sku_base.trim(), description: f.description, category_id: f.category_id,
         brand: f.brand, regular_price: regular, sale_price: sale, track_inventory: f.track_inventory, default_min_stock: Number(f.default_min_stock), status: target, featured: f.featured,
-        variants: vs.map(({ reserved_stock: _r, ...v }) => v),
+        variants: vs.map(({ reserved_stock: _r, physical_stock, ...v }) => ({
+          ...v,
+          ...(v.id ? {} : { initial_stock: physical_stock }),
+        })),
         images: images.map((im, i) => ({ id: im.id, storage_path: im.storage_path, alt_text: im.alt_text, display_order: i, is_primary: im.is_primary, variant_id: im.variant_id })),
       } });
       setDirty(false); setStatus(target);
       toast.success(target === "active" ? "Produto publicado." : "Produto salvo.");
-      qc.invalidateQueries({ queryKey: ["admin-products"] }); qc.invalidateQueries({ queryKey: ["admin-product", res.id] });
+      qc.invalidateQueries({ queryKey: ["admin-products"] }); qc.invalidateQueries({ queryKey: ["admin-product", res.id] }); qc.invalidateQueries({ queryKey: ["admin-stock"] });
       if (!p) navigate({ to: "/admin/produtos/$id", params: { id: res.id } });
     } catch (e) {
       const m = (e as Error).message; setError(m); toast.error(m);
@@ -174,7 +177,10 @@ export function ProductForm({ initial }: { initial?: ProductFormInitial | null }
             <label className="text-sm">Estoque mínimo padrão<input inputMode="numeric" className={`${input} w-32`} value={f.default_min_stock} onChange={(e) => upd({ default_min_stock: e.target.value.replace(/\D/g, "") })} /></label>
           </div>
           <VariantTable variants={variants} updV={updV} mode="stock" minDefault={minDefault} />
-          <p className="text-xs text-muted-foreground">Mínimo vazio = usa o mínimo padrão. Zero é um valor válido. Reservas e movimentações chegam na próxima etapa.</p>
+          <p className="text-xs text-muted-foreground">
+            Mínimo vazio usa o mínimo padrão (zero é válido). Para variações já cadastradas, alterações de quantidade devem ser feitas na{" "}
+            <Link to="/admin/estoque" className="underline">gestão de estoque</Link>. Novas variações podem receber saldo inicial ao salvar.
+          </p>
         </TabsContent>
 
         <TabsContent value="publicacao" className="space-y-4 pt-4">
@@ -216,7 +222,16 @@ function VariantTable({ variants, updV, mode, minDefault = 0 }: { variants: Vari
                   <td><input type="checkbox" aria-label="Ativa" checked={v.is_active} onChange={(e) => updV(i, { is_active: e.target.checked })} /></td>
                 </>) : (<>
                   <td className="py-1 pr-2">{[v.color_name, v.size].filter(Boolean).join(" / ") || "Única"} <span className="text-xs text-muted-foreground">{v.sku}</span></td>
-                  <td className="pr-2"><input inputMode="numeric" className={`${cell} w-20`} value={v.physical_stock} onChange={(e) => updV(i, { physical_stock: Number(e.target.value.replace(/\D/g, "") || 0) })} /></td>
+                  <td className="pr-2">
+                    {v.id ? (
+                      <div className="flex items-center gap-2">
+                        <span>{v.physical_stock}</span>
+                        <Link to="/admin/estoque" className="text-xs underline text-muted-foreground hover:text-foreground">Movimentar</Link>
+                      </div>
+                    ) : (
+                      <input aria-label="Saldo inicial" title="Saldo inicial da nova variação" inputMode="numeric" className={`${cell} w-20`} value={v.physical_stock} onChange={(e) => updV(i, { physical_stock: Number(e.target.value.replace(/\D/g, "") || 0) })} />
+                    )}
+                  </td>
                   <td className="text-muted-foreground">{v.reserved_stock}</td>
                   <td>{v.physical_stock - v.reserved_stock}</td>
                   <td className="pr-2"><input inputMode="numeric" placeholder={`padrão (${minDefault})`} className={`${cell} w-28`} value={v.min_stock} onChange={(e) => updV(i, { min_stock: e.target.value.replace(/\D/g, "") })} /></td>

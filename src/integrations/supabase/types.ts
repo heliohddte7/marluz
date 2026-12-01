@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_profiles: {
+        Row: {
+          created_at: string
+          display_name: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string
@@ -228,6 +250,88 @@ export type Database = {
           },
         ]
       }
+      stock_movements: {
+        Row: {
+          color_snapshot: string | null
+          created_at: string
+          id: string
+          movement_type: Database["public"]["Enums"]["stock_movement_type"]
+          notes: string | null
+          operation_id: string
+          performed_by: string | null
+          previous_stock: number
+          product_id: string
+          product_name_snapshot: string
+          quantity_delta: number
+          reason: string
+          reference_id: string | null
+          reference_type: string | null
+          request_fingerprint: string
+          resulting_stock: number
+          size_snapshot: string | null
+          sku_snapshot: string
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          color_snapshot?: string | null
+          created_at?: string
+          id?: string
+          movement_type: Database["public"]["Enums"]["stock_movement_type"]
+          notes?: string | null
+          operation_id: string
+          performed_by?: string | null
+          previous_stock: number
+          product_id: string
+          product_name_snapshot: string
+          quantity_delta: number
+          reason: string
+          reference_id?: string | null
+          reference_type?: string | null
+          request_fingerprint: string
+          resulting_stock: number
+          size_snapshot?: string | null
+          sku_snapshot: string
+          variant_id: string
+        }
+        Update: {
+          color_snapshot?: string | null
+          created_at?: string
+          id?: string
+          movement_type?: Database["public"]["Enums"]["stock_movement_type"]
+          notes?: string | null
+          operation_id?: string
+          performed_by?: string | null
+          previous_stock?: number
+          product_id?: string
+          product_name_snapshot?: string
+          quantity_delta?: number
+          reason?: string
+          reference_id?: string | null
+          reference_type?: string | null
+          request_fingerprint?: string
+          resulting_stock?: number
+          size_snapshot?: string | null
+          sku_snapshot?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_movements_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -255,7 +359,125 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _stock_apply: {
+        Args: {
+          p_actor: string
+          p_notes: string
+          p_operation_id: string
+          p_quantity: number
+          p_reason: string
+          p_reference_id?: string
+          p_reference_type?: string
+          p_type: Database["public"]["Enums"]["stock_movement_type"]
+          p_variant_id: string
+        }
+        Returns: {
+          color_snapshot: string | null
+          created_at: string
+          id: string
+          movement_type: Database["public"]["Enums"]["stock_movement_type"]
+          notes: string | null
+          operation_id: string
+          performed_by: string | null
+          previous_stock: number
+          product_id: string
+          product_name_snapshot: string
+          quantity_delta: number
+          reason: string
+          reference_id: string | null
+          reference_type: string | null
+          request_fingerprint: string
+          resulting_stock: number
+          size_snapshot: string | null
+          sku_snapshot: string
+          variant_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "stock_movements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _stock_record_opening: {
+        Args: {
+          p_initial_stock: number
+          p_product_id: string
+          p_variant_id: string
+        }
+        Returns: {
+          color_snapshot: string | null
+          created_at: string
+          id: string
+          movement_type: Database["public"]["Enums"]["stock_movement_type"]
+          notes: string | null
+          operation_id: string
+          performed_by: string | null
+          previous_stock: number
+          product_id: string
+          product_name_snapshot: string
+          quantity_delta: number
+          reason: string
+          reference_id: string | null
+          reference_type: string | null
+          request_fingerprint: string
+          resulting_stock: number
+          size_snapshot: string | null
+          sku_snapshot: string
+          variant_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "stock_movements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_list_actors: {
+        Args: { _ids: string[] }
+        Returns: {
+          label: string
+          user_id: string
+        }[]
+      }
       admin_save_product: { Args: { payload: Json }; Returns: string }
+      admin_stock_move: {
+        Args: {
+          p_notes?: string
+          p_operation_id: string
+          p_quantity: number
+          p_reason: string
+          p_type: Database["public"]["Enums"]["stock_movement_type"]
+          p_variant_id: string
+        }
+        Returns: {
+          color_snapshot: string | null
+          created_at: string
+          id: string
+          movement_type: Database["public"]["Enums"]["stock_movement_type"]
+          notes: string | null
+          operation_id: string
+          performed_by: string | null
+          previous_stock: number
+          product_id: string
+          product_name_snapshot: string
+          quantity_delta: number
+          reason: string
+          reference_id: string | null
+          reference_type: string | null
+          request_fingerprint: string
+          resulting_stock: number
+          size_snapshot: string | null
+          sku_snapshot: string
+          variant_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "stock_movements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -268,6 +490,7 @@ export type Database = {
     Enums: {
       app_role: "admin"
       product_status: "draft" | "active" | "archived"
+      stock_movement_type: "opening_balance" | "entry" | "exit" | "adjustment"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -397,6 +620,7 @@ export const Constants = {
     Enums: {
       app_role: ["admin"],
       product_status: ["draft", "active", "archived"],
+      stock_movement_type: ["opening_balance", "entry", "exit", "adjustment"],
     },
   },
 } as const

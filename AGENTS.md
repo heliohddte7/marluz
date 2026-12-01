@@ -41,3 +41,7 @@ use the editor.
 - Admin writes go through `src/lib/db/admin.functions.ts` (requireSupabaseAuth + has_role check, user-scoped client, never service role) — defense in depth with RLS.
 - Product saves use the `admin_save_product` RPC, updating variants by id and deactivating removed ones — preserves variant identity for future stock history.
 - Product images live in the private `product-images` bucket and are served via server-signed URLs — unpublished photos stay private.
+
+## Project rules (Stage 3)
+- Stock balance changes go exclusively through `public._stock_apply` (exposed via `admin_stock_move` for manual moves and `_stock_record_opening` inside `admin_save_product` for new variants); `authenticated` has no UPDATE privilege on `physical_stock`/`reserved_stock` and `stock_movements` is append-only — enforces auditable, atomic, idempotent inventory.
+- Stock movement types, reason codes, labels and pure validations live in `src/lib/stock-movements.ts` — single source of truth shared by UI and server error translation.

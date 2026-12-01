@@ -63,3 +63,40 @@ Cadastro público não concede acesso. Recomenda-se desativar "Allow new users t
 
 ### Portabilidade
 Código usa apenas Supabase padrão (Postgres, Auth, Storage, RLS) e TanStack Start. Para outra hospedagem, definir `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` no servidor; o cliente do navegador usa a URL e a chave pública.
+
+## Etapa 3 — Gestão e controle auditável de estoque
+
+### Modelo de movimentações
+- Enum `stock_movement_type`: `opening_balance`, `entry`, `exit`, `adjustment`.
+- Tabela `stock_movements`: `operation_id` (UUID único), `request_fingerprint` (MD5 dos parâmetros), `variant_id` e `product_id` (`ON DELETE RESTRICT`), `movement_type`, `quantity_delta`, `previous_stock`, `resulting_stock`, `reason`, `notes`, `reference_type`, `reference_id`, `performed_by`, `created_at` e fotografias históricas (`sku_snapshot`, `product_name_snapshot`, `size_snapshot`, `color_snapshot`) que preservam a identificação mesmo após alterações cadastrais.
+- `admin_profiles` (user_id, display_name) + `admin_list_actors()` (SECURITY DEFINER, restrita a admins) para exibir nome/e-mail do responsável no histórico.
+
+### Regras de integridade e estratégia transacional
+- CHECKs: `resulting_stock = previous_stock + quantity_delta`, sinais do delta por tipo e motivos válidos por tipo.
+- Índice único parcial `stock_movements_one_opening_uq`: garante no máximo um `opening_balance` por variante (inclusive com saldo zero).
+- Rotina interna `public._stock_apply()` (sem EXECUTE para `anon`/`authenticated`):
+  1. Serializa chamadas concorrentes com o mesmo `operation_id` via `pg_advisory_xact_lock`.
+  2. Se `operation_id` já existe: retorna o registro original se o `request_fingerprint` for idêntico; recusa (`STOCK_OP_CONFLICT`) se os parâmetros diferirem.
+  3. Bloqueia a variante com `SELECT ... FOR UPDATE`.
+  4. Calcula saldos anterior e resultante no banco (nunca confia no navegador), bloqueando resultado negativo ou abaixo de `reserved_stock`.
+  5. Atualiza `product_variants.physical_stock` e insere em `stock_movements` na mesma transação.
+- Novas variantes em `admin_save_product`: nascem com estoque `0` e registram `opening_balance` via `_stock_record_opening` na mesma transação do salvamento do produto. Variantes existentes nunca têm `physical_stock` alterado por `admin_save_product`.
+
+### Modelo de autorização e proteção contra contorno
+- Privilégios por coluna em `product_variants`: `REVOKE UPDATE` geral para `anon`/`authenticated` e `GRANT UPDATE` apenas nas colunas cadastrais (`sku`, `size`, `color_name`, `color_hex`, `price_override`, `min_stock`, `is_active`, `updated_at`). `physical_stock` e `reserved_stock` não podem ser alterados via API ou SQL pelos papéis da aplicação.
+- Gatilho `variants_guard_stock` (segunda barreira): recusa INSERT com estoque ≠ 0 ou UPDATE de `physical_stock`/`reserved_stock` fora da rotina controlada.
+- `stock_movements`: RLS ativo (SELECT apenas para admins), sem GRANT de INSERT/UPDATE/DELETE para `anon`/`authenticated`, e gatilho `stock_movements_immutable` que bloqueia UPDATE/DELETE. Correções exigem movimentação compensatória.
+- Funções `admin_stock_move`, `_stock_record_opening` e `admin_list_actors` são `SECURITY DEFINER` com `SET search_path = ''`, `REVOKE EXECUTE FROM PUBLIC, anon` e verificação `has_role(auth.uid(), 'admin')`. O alerta do linter sobre funções SECURITY DEFINER executáveis por `authenticated` é esperado e intencional.
+
+### Migração dos saldos iniciais, recuperação e auditoria
+- A migração trava `product_variants` (`SHARE ROW EXCLUSIVE`), insere `opening_balance` para variantes sem saldo inicial usando `variant_id` como `operation_id` determinístico (`ON CONFLICT DO NOTHING`) sem somar nem alterar `physical_stock`, e aborta a transação inteira se os totais ou a soma dos deltas divergirem.
+- Recuperação em caso de falha: rollback completo devolve o banco ao estado `v0.2.0`; a migração é idempotente e segura para reexecução.
+- Consulta permanente de auditoria (deve retornar 0 linhas):
+  ```sql
+  SELECT v.id, v.sku, v.physical_stock, COALESCE(sum(m.quantity_delta), 0) AS sum_deltas
+  FROM public.product_variants v
+  LEFT JOIN public.stock_movements m ON m.variant_id = v.id
+  GROUP BY v.id, v.sku, v.physical_stock
+  HAVING COALESCE(sum(m.quantity_delta), 0) <> v.physical_stock;
+  ```
+- Resolução de erros: códigos `STOCK_*` emitidos pelo banco são traduzidos em `src/lib/stock-movements.ts` (`friendlyStockError`).

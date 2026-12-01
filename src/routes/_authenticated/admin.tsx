@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { LayoutDashboard, LogOut, Menu, Package, Tags, X } from "lucide-react";
+import { ArrowLeftRight, Boxes, LayoutDashboard, LogOut, Menu, Package, Tags, X } from "lucide-react";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { adminCheck } from "@/lib/db/admin.functions";
@@ -16,6 +16,8 @@ const nav = [
   { to: "/admin", label: "Resumo", icon: LayoutDashboard, exact: true },
   { to: "/admin/produtos", label: "Produtos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
+  { to: "/admin/estoque", label: "Estoque", icon: Boxes, exact: true },
+  { to: "/admin/estoque/movimentacoes", label: "Movimentações", icon: ArrowLeftRight, exact: false },
 ] as const;
 
 function AdminLayout() {
