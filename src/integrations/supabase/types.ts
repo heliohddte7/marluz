@@ -26,6 +26,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -69,6 +70,7 @@ export type Database = {
           storage_path: string
           variant_id: string | null
         }
+        ComputedFields: never
         Insert: {
           alt_text?: string
           created_at?: string
@@ -122,6 +124,7 @@ export type Database = {
           sku: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color_hex?: string | null
           color_name?: string | null
@@ -180,6 +183,7 @@ export type Database = {
           track_inventory: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           category_id: string
@@ -231,6 +235,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
