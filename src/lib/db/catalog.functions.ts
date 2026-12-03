@@ -11,12 +11,14 @@ export const dbListCategories = createServerFn({ method: "GET" }).handler(async 
   return data.map(toCategory);
 });
 
-async function loadProducts(filter: { categoryId?: string | undefined; featured?: boolean | undefined; search?: string | undefined; slug?: string | undefined }) {
+async function loadProducts(filter: { categoryId?: string | undefined; featured?: boolean | undefined; search?: string | undefined; slug?: string | undefined; ids?: string[] | undefined }) {
+  if (filter.ids && !filter.ids.length) return [];
   const sb = createPublicClient();
   let q = sb.from("products").select("*").eq("status", "active").order("created_at", { ascending: false });
   if (filter.categoryId) q = q.eq("category_id", filter.categoryId);
   if (filter.featured) q = q.eq("featured", true);
   if (filter.slug) q = q.eq("slug", filter.slug);
+  if (filter.ids) q = q.in("id", filter.ids);
   if (filter.search) q = q.ilike("name", `%${filter.search.replace(/[%_,]/g, "")}%`);
   const { data: products, error } = await q;
   if (error) throw new Error(error.message);
@@ -44,3 +46,9 @@ export const dbListProducts = createServerFn({ method: "GET" })
 export const dbGetProduct = createServerFn({ method: "GET" })
   .inputValidator((d: { slug: string }) => d)
   .handler(async ({ data }) => (await loadProducts({ slug: data.slug }))[0] ?? null);
+
+export const dbGetProductsByIds = createServerFn({ method: "GET" })
+  .inputValidator((d: { ids: string[] }) => ({
+    ids: [...new Set(d.ids.filter((id) => typeof id === "string" && id.trim().length > 0))].slice(0, 100),
+  }))
+  .handler(async ({ data }) => loadProducts({ ids: data.ids }));

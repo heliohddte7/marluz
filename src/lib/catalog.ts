@@ -2,7 +2,7 @@ import type { Category, ProductWithVariants } from "@/types/catalog";
 import { demoCategories } from "@/data/demo/categories";
 import { demoProducts } from "@/data/demo/products";
 import { storeConfig } from "@/config/store";
-import { dbGetProduct, dbListCategories, dbListProducts } from "@/lib/db/catalog.functions";
+import { dbGetProduct, dbGetProductsByIds, dbListCategories, dbListProducts } from "@/lib/db/catalog.functions";
 
 // Contrato único de acesso a dados. As telas só usam `catalog`.
 // Para trocar por Supabase externo ou outro backend, crie outra implementação
@@ -12,6 +12,7 @@ export interface CatalogRepository {
   getCategoryBySlug(slug: string): Promise<Category | null>;
   listProducts(filter?: { categoryId?: string | undefined; featured?: boolean | undefined; search?: string | undefined }): Promise<ProductWithVariants[]>;
   getProductBySlug(slug: string): Promise<ProductWithVariants | null>;
+  getProductsByIds(ids: string[]): Promise<ProductWithVariants[]>;
 }
 
 const demoRepository: CatalogRepository = {
@@ -34,6 +35,11 @@ const demoRepository: CatalogRepository = {
   async getProductBySlug(slug) {
     return demoProducts.find((p) => p.slug === slug && p.status === "active") ?? null;
   },
+  async getProductsByIds(ids) {
+    if (!ids.length) return [];
+    const set = new Set(ids);
+    return demoProducts.filter((p) => p.status === "active" && set.has(p.id));
+  },
 };
 
 // Catálogo real (banco). As regras de acesso do banco só devolvem itens publicados.
@@ -44,6 +50,7 @@ const databaseRepository: CatalogRepository = {
   },
   listProducts: (filter = {}) => dbListProducts({ data: filter }),
   getProductBySlug: (slug) => dbGetProduct({ data: { slug } }),
+  getProductsByIds: (ids) => (ids.length ? dbGetProductsByIds({ data: { ids } }) : Promise.resolve([])),
 };
 
 // Fonte escolhida em config/store.ts (catalogSource). Nunca mistura demo e real.
