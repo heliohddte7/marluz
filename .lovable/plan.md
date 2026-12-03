@@ -28,8 +28,9 @@ src/hooks/useCart.tsx, useFavorites.tsx   Provedores React (contexto) montados n
 ## 3. Persistência local e SSR
 - Chaves `marluz.cart.v1` e `marluz.favorites.v1`, formato `{ version: 1, items: [...] }`.
 - Leitura só em `useEffect` após hidratação; no servidor e no primeiro render o carrinho é vazio e o contador do cabeçalho fica oculto até hidratar → sem erro de hidratação.
+- Flag `loaded`: nenhuma gravação ocorre antes de a leitura inicial terminar, evitando sobrescrever dados salvos com estado vazio. Gravação só após ações do usuário.
 - Validação manual (sem bibliotecas): JSON inválido, versão diferente, itens malformados, quantidade não inteira/≤0 ou ids duplicados são descartados ou corrigidos; armazenamento indisponível (modo privado) não quebra a loja.
-- Sincroniza entre abas pelo evento `storage`.
+- Sincroniza entre abas pelo evento `storage`: ao receber, relê e valida o valor, sem regravar (evita laço entre abas).
 - Nenhum dado pessoal ou credencial é salvo.
 
 ## 4. Política de preços (precedência exata)
@@ -38,13 +39,24 @@ Para uma variante V do produto P, em centavos inteiros:
 2. Senão, se P tem preço promocional válido (> 0 e < preço normal) → usa o promocional.
 3. Senão → preço normal de P.
 
-Conversão para centavos com `Math.round(valor * 100)`; subtotal = unitário × quantidade; total = soma dos subtotais. Exibição via formatador existente. A página do produto passa a mostrar o preço da variante selecionada pela mesma função (`pricing.ts`), garantindo que produto e carrinho nunca divirjam.
+Conversão para centavos com `Math.round(valor * 100)`; subtotal = unitário × quantidade; total = soma dos subtotais. Exibição via formatador existente. A página do produto passa a mostrar o preço da variante selecionada pela mesma função (`pricing.ts`), garantindo que produto e carrinho nunca divirjam. Regra centralizada exclusivamente em `pricing.ts`.
+- Valores exibidos no navegador não são autoritativos para pagamento; o checkout futuro recalculará preços e revalidará disponibilidade no servidor antes de criar qualquer pedido (documentado em `checkout.ts` e `docs/ARQUITETURA.md`).
 
 ## 5. Validação de disponibilidade
 - Limite por variante = disponível (físico − reservado) informado pelo catálogo público.
 - Adicionar: exige cor + tamanho válidos de variante ativa; bloqueia esgotada; quantidade inteira ≥ 1; se já existe no carrinho, soma até o limite e avisa quando reduzido ("Só há N unidades disponíveis").
 - Página do produto ganha seletor de quantidade (− / +) limitado ao disponível.
-- `/carrinho` revalida ao abrir: estados por linha — ok, quantidade reduzida ao disponível, variante esgotada, produto/variante indisponível ou despublicado (item mantido visível com aviso e botão remover, excluído do total).
+- `/carrinho` revalida ao abrir. A quantidade **solicitada** fica sempre preservada no armazenamento local; nunca é reduzida automaticamente. A quantidade **validada** é calculada a cada exibição.
+- Verificações por linha: produto existe; está publicado; variante existe e está ativa; disponibilidade atual; preço válido (> 0).
+- Estados por linha (`availability.ts`):
+  - `ok` — apta à compra;
+  - `insufficient` — mostra "Solicitado: N · Disponível: M", destaque visual e botão explícito "Ajustar para M";
+  - `out_of_stock` — variante esgotada;
+  - `unavailable` — produto/variante inexistente, despublicado ou inativo;
+  - `invalid_price` — preço ausente ou ≤ 0;
+  - `verification_failed` — falha na consulta ao catálogo (rede/servidor): aviso "Não foi possível verificar agora" com "Tentar novamente"; o item **não** é removido nem tratado como produto removido.
+- Somente linhas `ok` entram no "Subtotal apto à compra" e seriam elegíveis para checkout futuro; as demais aparecem com aviso e botão remover.
+- A consulta distingue "produto não retornado" (indisponível) de "erro na consulta" (falha de verificação).
 - Estoque mínimo não bloqueia venda (só alerta interno).
 - Nenhuma escrita: sem `stock_movements`, sem alteração de `physical_stock`/`reserved_stock`, sem reserva. Aviso no carrinho: "o carrinho não reserva peças nem garante preço".
 
@@ -84,8 +96,8 @@ Sem mudanças: banco, RLS, migrações, painel administrativo, estoque, identida
 Unitários (Vitest, ao lado dos existentes):
 - `cart.test.ts`: vazio; adicionar válido; variantes diferentes; repetir variante soma; aumentar/diminuir; não aceita 0/negativo; remover; limite ao disponível.
 - `pricing.test.ts`: promocional; preço da variante prevalece; preço normal; promo inválida ignorada; subtotal e total em centavos (ex.: 3 × 99,90 = 299,70).
-- `availability.test.ts`: insuficiente → reduzido; esgotada; produto despublicado/ausente; mínimo não bloqueia.
-- `storage.test.ts`: persistência ida e volta; JSON corrompido; versão errada; itens inválidos; ausência de `localStorage`.
+- `availability.test.ts`: solicitado > disponível mantém quantidade solicitada e marca `insufficient`; esgotada; produto ou variante despublicado/inativo; preço inválido; falha da consulta → `verification_failed` sem remover item; item indisponível fora do subtotal apto; mínimo não bloqueia.
+- `storage.test.ts`: persistência ida e volta; JSON corrompido; versão errada; itens inválidos; ausência de `localStorage`; sem sobrescrita antes da leitura inicial (hidratação); sincronização entre abas pelo evento `storage`.
 - `favorites.test.ts`: favoritar/desfavoritar, sem duplicar.
 - Roteamento: `/carrinho` e `/favoritos` renderizam no servidor sem acessar `localStorage`.
 Navegador (Playwright): adicionar, recarregar e conferir persistência; contador; desktop e celular; regressão das páginas públicas e redirecionamento do admin.
