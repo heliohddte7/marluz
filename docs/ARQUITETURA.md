@@ -100,3 +100,41 @@ Código usa apenas Supabase padrão (Postgres, Auth, Storage, RLS) e TanStack St
   HAVING COALESCE(sum(m.quantity_delta), 0) <> v.physical_stock;
   ```
 - Resolução de erros: códigos `STOCK_*` emitidos pelo banco são traduzidos em `src/lib/stock-movements.ts` (`friendlyStockError`).
+
+## Etapa 4 — Experiência de compra no varejo (carrinho e favoritos)
+
+### Separação de responsabilidades (`src/lib/shop/`)
+- `cart.ts` — estado puro do carrinho (`CartItem`: `productId`, `variantId`, `quantity`, `addedAt`), indexado por `variantId` para nunca misturar cores/tamanhos.
+- `favorites.ts` — conjunto de `productId` salvos pelo visitante (por produto, não por variante).
+- `pricing.ts` — única fonte de verdade para preços no varejo, com cálculo em centavos inteiros (`toCents`/`fromCents`).
+- `availability.ts` — cruza itens salvos com o catálogo atual (`CatalogRepository.getProductsByIds`), distinguindo `requestedQuantity` (sempre preservada) de `validatedQuantity`.
+- `storage.ts` — persistência local versionada (`marluz.cart.v1.<source>` e `marluz.favorites.v1.<source>`), isolando carrinho demo e catálogo real.
+- `checkout.ts` — contrato preparatório (`CheckoutValidator`) sem implementação; o botão final permanece desativado ("Finalizar compra — em breve").
+
+### Política de preços (precedência exata)
+1. Preço específico da variante (`variant.price > 0`) — substitui o preço do produto (promoção do produto não se aplica).
+2. Preço promocional válido do produto (`0 < salePrice < price`).
+3. Preço regular do produto (`price > 0`).
+Valores exibidos no navegador são apenas estimativa e não são autoritativos para pagamento.
+
+### Persistência local, SSR e favoritos
+- Leitura do `localStorage` ocorre somente em `useEffect` (após hidratação). Nenhuma gravação é disparada antes da leitura inicial (`loadedRef`), evitando sobrescrita durante a hidratação.
+- Sincronização entre abas via evento `storage`, sem regravação em laço.
+- Dados ausentes, versão divergente, JSON corrompido ou armazenamento indisponível (modo privado) são tratados sem erro.
+- Nenhum dado pessoal, credencial, preço ou saldo de estoque é salvo no navegador.
+
+### Disponibilidade e limitações
+- Estados por linha em `/carrinho`: `ok`, `insufficient` (mostra solicitado × disponível com botão explícito "Ajustar para M", sem redução silenciosa), `out_of_stock`, `unavailable`, `invalid_price` e `verification_failed` (falha de consulta ao catálogo — preserva o item com ação "Tentar novamente").
+- Apenas linhas `ok` compõem o "Subtotal apto à compra".
+- Estoque mínimo gera apenas alertas internos e não bloqueia compras enquanto houver unidades disponíveis (`físico − reservado > 0`).
+- O carrinho não reserva estoque, não grava `stock_movements` e não altera `physical_stock`/`reserved_stock`. A disponibilidade reflete a última consulta e não é em tempo real.
+
+### Integração futura com checkout e clientes
+- O checkout futuro deverá recalcular preços e revalidar existência, publicação e estoque no servidor (com bloqueio transacional) antes de reservar peças ou criar pedidos.
+- Quando contas de clientes forem implementadas (separadas da autenticação administrativa), o carrinho local será enviado ao servidor após o login, mesclado por `variantId` e revalidado.
+
+### Ativação futura do catálogo real
+1. Cadastrar e publicar categorias e produtos reais no painel `/admin`.
+2. Conferir preços, fotos assinadas e saldos de estoque.
+3. Alterar `storeConfig.catalogSource` em `src/config/store.ts` de `"demo"` para `"database"`.
+4. Publicar a aplicação (carrinhos/favoritos da origem `"demo"` ficam isolados em chave separada).

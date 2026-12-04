@@ -1,12 +1,17 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { Heart } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { catalog } from "@/lib/catalog";
-import { getVariantStockStatus } from "@/lib/stock";
+import { storeConfig } from "@/config/store";
+import { getAvailable, getVariantStockStatus } from "@/lib/stock";
+import { fromCents, resolveUnitPrice } from "@/lib/shop/pricing";
+import { useCart } from "@/hooks/useCart";
 import { Breadcrumbs } from "@/components/catalog/Breadcrumbs";
 import { PriceDisplay } from "@/components/catalog/PriceDisplay";
 import { ProductImage } from "@/components/catalog/ProductImage";
 import { ProductVariantSelector } from "@/components/catalog/ProductVariantSelector";
+import { FavoriteButton } from "@/components/shop/FavoriteButton";
+import { QuantityStepper } from "@/components/shop/QuantityStepper";
 
 export const Route = createFileRoute("/produto/$slug")({
   loader: async ({ params }) => {
@@ -32,10 +37,46 @@ export const Route = createFileRoute("/produto/$slug")({
 
 function ProdutoPage() {
   const { product, category } = Route.useLoaderData();
-  const [color, setColor] = useState(product.variants[0]?.color ?? "");
+  const { addItem, getVariantQuantity } = useCart();
+  const activeVariants = product.variants.filter((v) => v.status === "active");
+  const [color, setColor] = useState(activeVariants[0]?.color ?? "");
   const [size, setSize] = useState<string | null>(null);
-  const selected = product.variants.find((v) => v.color === color && v.size === size);
-  const canAdd = selected && getVariantStockStatus(selected, product) !== "out_of_stock";
+  const [quantity, setQuantity] = useState(1);
+
+  const selected = activeVariants.find((v) => v.color === color && v.size === size);
+  const available = selected ? Math.max(0, getAvailable(selected)) : 0;
+  const inCart = selected ? getVariantQuantity(selected.id) : 0;
+  const remaining = Math.max(0, available - inCart);
+  const resolvedPrice = resolveUnitPrice(product, selected);
+  const canAdd = Boolean(selected && getVariantStockStatus(selected, product) !== "out_of_stock" && resolvedPrice);
+
+  const displayPrice = resolvedPrice ? fromCents(resolvedPrice.compareAtCents ?? resolvedPrice.unitCents) : product.price;
+  const displaySale = resolvedPrice?.compareAtCents ? fromCents(resolvedPrice.unitCents) : null;
+
+  function handleAddToCart() {
+    if (!selected || !canAdd) return;
+    const res = addItem({
+      productId: product.id,
+      variantId: selected.id,
+      quantity,
+      maxAvailable: available,
+    });
+    if (res.status === "added") {
+      toast.success("Adicionado ao carrinho", {
+        description: `${product.name} (${selected.color}, ${selected.size}) × ${res.addedQuantity}`,
+      });
+      setQuantity(1);
+    } else if (res.status === "clamped") {
+      toast(`Adicionamos ${res.addedQuantity} ${res.addedQuantity === 1 ? "unidade" : "unidades"}`, {
+        description: `Só há ${res.available} disponíveis para esta combinação.`,
+      });
+      setQuantity(1);
+    } else if (res.status === "limit_reached") {
+      toast.error(`Você já atingiu o limite disponível (${res.available}) para esta combinação.`);
+    } else if (res.status === "out_of_stock") {
+      toast.error("Esta variante está esgotada no momento.");
+    }
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 md:px-8">
@@ -52,7 +93,7 @@ function ProdutoPage() {
         <div className="md:sticky md:top-40 md:self-start">
           <p className="text-xs uppercase tracking-widest text-muted-foreground">{product.brand}</p>
           <h1 className="mt-2 text-5xl leading-tight">{product.name}</h1>
-          <div className="mt-4"><PriceDisplay price={product.price} salePrice={product.salePrice} size="lg" /></div>
+          <div className="mt-4"><PriceDisplay price={displayPrice} salePrice={displaySale} size="lg" /></div>
           <p className="mt-6 leading-relaxed text-muted-foreground">{product.description}</p>
           <div className="mt-8">
             <ProductVariantSelector
@@ -60,19 +101,49 @@ function ProdutoPage() {
               variants={product.variants}
               color={color}
               size={size}
-              onColor={(c) => { setColor(c); setSize(null); }}
-              onSize={setSize}
+              onColor={(c) => { setColor(c); setSize(null); setQuantity(1); }}
+              onSize={(s) => { setSize(s); setQuantity(1); }}
             />
           </div>
-          <div className="mt-8 flex gap-3">
-            <button type="button" disabled className="flex-1 cursor-not-allowed bg-primary px-6 py-4 text-xs uppercase tracking-widest text-primary-foreground opacity-60">
-              {canAdd ? "Adicionar ao carrinho (demonstrativo)" : size ? "Indisponível" : "Selecione um tamanho"}
+          {canAdd && (
+            <div className="mt-6 flex items-center gap-4">
+              <QuantityStepper
+                value={quantity}
+                min={1}
+                max={Math.max(1, remaining)}
+                disabled={remaining <= 0}
+                label="Quantidade para adicionar"
+                onChange={setQuantity}
+              />
+              <span className="text-xs text-muted-foreground">
+                {remaining > 0
+                  ? `${available} ${available === 1 ? "disponível" : "disponíveis"}${inCart > 0 ? ` (${inCart} no carrinho)` : ""}`
+                  : `Todas as ${available} unidades já estão no carrinho`}
+              </span>
+            </div>
+          )}
+          <div className="mt-6 flex gap-3">
+            <button
+              type="button"
+              disabled={!canAdd || remaining <= 0}
+              onClick={handleAddToCart}
+              className="flex-1 bg-primary px-6 py-4 text-xs uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {!size
+                ? "Selecione um tamanho"
+                : !canAdd
+                  ? "Indisponível"
+                  : remaining <= 0
+                    ? "Limite no carrinho"
+                    : "Adicionar ao carrinho"}
             </button>
-            <button type="button" disabled aria-label="Favoritar (demonstrativo)" className="cursor-not-allowed border border-border px-4 opacity-60">
-              <Heart className="h-5 w-5" />
-            </button>
+            <FavoriteButton productId={product.id} productName={product.name} variant="outline" />
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Versão demonstrativa: carrinho, favoritos e compras ainda não estão ativos.</p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {storeConfig.catalogSource === "demo"
+              ? "Loja demonstrativa: o carrinho não reserva estoque nem realiza compras reais."
+              : "Adicionar ao carrinho não reserva a peça nem garante preço até a finalização futura."}
+          </p>
           <p className="mt-6 text-xs text-muted-foreground">SKU: {selected?.sku ?? product.sku}</p>
         </div>
       </div>

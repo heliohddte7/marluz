@@ -18,6 +18,8 @@ import { Footer } from "../components/layout/Footer";
 import { WhatsAppButton } from "../components/layout/WhatsAppButton";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
+import { CartProvider } from "../hooks/useCart";
+import { FavoritesProvider } from "../hooks/useFavorites";
 
 function NotFoundComponent() {
   return (
@@ -128,14 +130,18 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      {!isAdmin && <Header categories={categories} />}
-      <main>
-        <Outlet />
-      </main>
-      {!isAdmin && <Footer categories={categories} />}
-      {!isAdmin && <WhatsAppButton />}
-      <Toaster />
+      <FavoritesProvider>
+        <CartProvider>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          {!isAdmin && <Header categories={categories} />}
+          <main>
+            <Outlet />
+          </main>
+          {!isAdmin && <Footer categories={categories} />}
+          {!isAdmin && <WhatsAppButton />}
+          <Toaster />
+        </CartProvider>
+      </FavoritesProvider>
     </QueryClientProvider>
   );
 }

@@ -45,3 +45,8 @@ use the editor.
 ## Project rules (Stage 3)
 - Stock balance changes go exclusively through `public._stock_apply` (exposed via `admin_stock_move` for manual moves and `_stock_record_opening` inside `admin_save_product` for new variants); `authenticated` has no UPDATE privilege on `physical_stock`/`reserved_stock` and `stock_movements` is append-only — enforces auditable, atomic, idempotent inventory.
 - Stock movement types, reason codes, labels and pure validations live in `src/lib/stock-movements.ts` — single source of truth shared by UI and server error translation.
+
+## Project rules (Stage 4)
+- Retail cart, favorites, pricing (integer cents), availability resolution, versioned localStorage persistence and checkout contract live in `src/lib/shop/*` — keeps display/selection decoupled from future transactional checkout.
+- Variant pricing precedence is centralized in `src/lib/shop/pricing.ts` (variant price override > valid product sale price > regular price) and browser values are non-authoritative — server checkout must recalculate and revalidate.
+- Cart localStorage stores only identifiers and requested quantities (never prices or stock), scoped by `storeConfig.catalogSource`, read after hydration without overwriting before initial load — prevents SSR mismatches and cross-source leakage.

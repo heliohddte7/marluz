@@ -14,4 +14,10 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches /carrinho and /favoritos routes", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/carrinho").at(-1)?.routeId).toBe("/carrinho");
+    expect(router.matchRoutes("/favoritos").at(-1)?.routeId).toBe("/favoritos");
+  });
 });
