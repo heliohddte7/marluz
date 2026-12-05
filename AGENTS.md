@@ -35,6 +35,7 @@ use the editor.
 - Categories come from data, never hardcoded in components — admin will manage them later.
 - Store settings (name, WhatsApp, currency) live in `src/config/store.ts` — single place to configure.
 - Portability notes for GitHub/Vercel are kept in `docs/ARQUITETURA.md`.
+- Keep the storefront mobile overlay outside the backdrop-filtered header — filtered ancestors constrain fixed positioning and prevent full-viewport coverage.
 
 ## Project rules (Stage 2)
 - Catalog data source is selected only by `storeConfig.catalogSource`; demo and database catalogs never mix — keeps the approved storefront until explicit switch.
