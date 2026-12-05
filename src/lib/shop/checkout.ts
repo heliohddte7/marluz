@@ -36,3 +36,37 @@ export interface CheckoutValidationResult {
 export interface CheckoutValidator {
   validate(request: CheckoutValidationRequest): Promise<CheckoutValidationResult>;
 }
+
+// ---- Subetapa 5.1: prévia de checkout (somente leitura, nada é gravado) ----
+export const CHECKOUT_MAX_LINES = 30;
+export const CHECKOUT_MAX_QTY = 20;
+
+export type CheckoutPreviewStatus = "ok" | "insufficient" | "out_of_stock" | "unavailable" | "invalid_price";
+
+export interface CheckoutPreviewLine {
+  productId: string;
+  variantId: string;
+  name: string;
+  sku: string;
+  size: string | null;
+  color: string | null;
+  imageUrl: string | null;
+  requestedQuantity: number;
+  /** Só informado quando há insuficiência; nenhum outro dado de estoque é exposto. */
+  availableQuantity: number | null;
+  unitCents: number | null;
+  subtotalCents: number;
+  status: CheckoutPreviewStatus;
+}
+
+export interface CheckoutPreviewResult {
+  catalogSource: "demo" | "database";
+  lines: CheckoutPreviewLine[];
+  eligibleSubtotalCents: number;
+  /** Frete ainda não calculado (Subetapa 5.3). */
+  shippingCents: null;
+  hasIssues: boolean;
+  /** Sempre false na 5.1: finalização desabilitada. */
+  canFinalize: false;
+  computedAt: string;
+}

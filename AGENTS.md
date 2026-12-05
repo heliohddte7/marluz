@@ -51,3 +51,10 @@ use the editor.
 - Retail cart, favorites, pricing (integer cents), availability resolution, versioned localStorage persistence and checkout contract live in `src/lib/shop/*` — keeps display/selection decoupled from future transactional checkout.
 - Variant pricing precedence is centralized in `src/lib/shop/pricing.ts` (variant price override > valid product sale price > regular price) and browser values are non-authoritative — server checkout must recalculate and revalidate.
 - Cart localStorage stores only identifiers and requested quantities (never prices or stock), scoped by `storeConfig.catalogSource`, read after hydration without overwriting before initial load — prevents SSR mismatches and cross-source leakage.
+
+## Project rules (Stage 5.1)
+- Checkout personal data lives only in page memory (never localStorage/sessionStorage/logs) — LGPD minimization.
+- Checkout price/availability preview is computed server-side by `getCheckoutPreview` from ids+quantities only; browser prices are discarded — client values are never authoritative.
+- Customer/address validation lives in `src/lib/shop/customer-validation.ts`, shared by client and server — single source of rules.
+- Server-side public catalog reads go through `src/lib/db/catalog.server.ts` — server fns must not call other server fns.
+- Order finalization stays disabled until shipping (5.3) and payments (5.4) are approved.

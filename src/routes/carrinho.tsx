@@ -113,16 +113,15 @@ function CarrinhoPage() {
               </p>
             )}
 
-            <button
-              type="button"
-              disabled
-              className="mt-6 w-full cursor-not-allowed bg-primary px-6 py-4 text-xs uppercase tracking-widest text-primary-foreground opacity-60"
+            <Link
+              to="/checkout"
+              className="mt-6 block w-full bg-primary px-6 py-4 text-center text-xs uppercase tracking-widest text-primary-foreground hover:opacity-90"
             >
-              Finalizar compra — em breve
-            </button>
+              Continuar para o checkout
+            </Link>
 
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              O carrinho não reserva peças nem garante preço. A confirmação de valores e estoque será feita no checkout futuro.
+              O carrinho não reserva peças nem garante preço. Valores e estoque são conferidos novamente no checkout.
             </p>
 
             <Link

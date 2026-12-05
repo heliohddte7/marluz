@@ -1,3 +1,8 @@
+# Mar Luz — Etapa 5 (plano revisado)
+
+Execução autorizada: somente a Subetapa 5.1 (concluída). 5.2 em diante aguarda nova aprovação.
+
+## Título original
 # Mar Luz — Etapa 5 (plano revisado): Checkout, Pedidos e Gestão Comercial
 
 Nada é implementado, migrado ou contratado nesta interação. v0.4.0 e a correção do menu mobile (commit `8bc65dc`) ficam preservadas.
@@ -24,7 +29,7 @@ Mudanças propostas (migração aditiva, sem reescrever linhas existentes):
 - Novas colunas em `stock_movements`: `reserved_delta`, `previous_reserved`, `resulting_reserved`. Linhas históricas recebem `reserved_delta = 0` e `previous/resulting_reserved` iguais ao reservado da época (0 — confirmado na conferência anterior à migração).
 - `quantity_delta`, `previous_stock`, `resulting_stock` continuam significando **somente estoque físico**.
 - Novos tipos: `reservation` (físico 0, reservado +q), `reservation_release` (físico 0, reservado −q), `sale` (físico −q e reservado −q na mesma linha e transação).
-- CHECKs por tipo: `entry/exit/adjustment/opening_balance` exigem `reserved_delta = 0`; `reservation/release` exigem `quantity_delta = 0`; `sale` exige `quantity_delta = -reserved_delta < 0`.
+- CHECKs por tipo: `entry/exit/adjustment/opening_balance` exigem `reserved_delta = 0`; `reservation/release` exigem `quantity_delta = 0`; `sale` (baixa de venda totalmente reservada) exige `quantity_delta = reserved_delta < 0` — ambos negativos, reduzindo físico e reservado simultaneamente.
 - Invariantes na mesma transação: `0 ≤ reserved ≤ physical`; disponível nunca negativo após reserva.
 - `stock_reservations` permanece como **estado da reserva** por pedido/variante (active/released/consumed, expires_at), nunca como fonte de saldo; cada mudança de estado chama `_stock_apply`.
 - Manuais (`admin_stock_move`) continuam limitados a entry/exit/adjustment; os tipos de pedido só são aceitos a partir de funções de pedido.

@@ -138,3 +138,13 @@ Valores exibidos no navegador são apenas estimativa e não são autoritativos p
 2. Conferir preços, fotos assinadas e saldos de estoque.
 3. Alterar `storeConfig.catalogSource` em `src/config/store.ts` de `"demo"` para `"database"`.
 4. Publicar a aplicação (carrinhos/favoritos da origem `"demo"` ficam isolados em chave separada).
+
+## Etapa 5.1 — Checkout e identificação (sem pedidos)
+
+- Rota `/checkout` (contato → endereço → entrega → revisão). Dados pessoais ficam só em memória da página; nada em localStorage/sessionStorage nem em logs. CPF não é coletado.
+- Validação compartilhada navegador/servidor: `src/lib/shop/customer-validation.ts` (zod).
+- CEP: `src/lib/shop/cep.ts` consulta ViaCEP (8 dígitos, timeout de 5 s, CEP inexistente/indisponível tratados). Campos editados manualmente não são sobrescritos; divergências exigem clique em "Usar dados do CEP". Preenchimento manual sempre disponível.
+- Prévia no servidor: `getCheckoutPreview` (`src/lib/shop/checkout-preview.functions.ts`) aceita só `{productId, variantId, quantity}` (máx. 30 linhas, 1–20 unidades, IDs `[A-Za-z0-9-]`, sem variantes repetidas), descarta preços do navegador, recalcula pela política de `pricing.ts` a partir do catálogo ativo (`catalogSource`) e devolve apenas status, preço e subtotal; a quantidade disponível só aparece quando insuficiente. Nada é gravado.
+- Frete exibido como "a calcular"; total final indisponível; botão "Finalizar compra — em breve" desabilitado (`canFinalize: false`).
+- Leitura pública do catálogo real compartilhada em `src/lib/db/catalog.server.ts` (`loadProducts`).
+- Regra registrada para a 5.2: baixa de venda totalmente reservada usa `quantity_delta = reserved_delta < 0`.
