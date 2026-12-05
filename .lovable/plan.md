@@ -1,129 +1,101 @@
-# Mar Luz — Etapa 5 (plano revisado)
+# Mar Luz — Subetapa 5.2: Pedidos, estados e reservas (plano)
 
-Execução autorizada: somente a Subetapa 5.1 (concluída). 5.2 em diante aguarda nova aprovação.
+Somente planejamento. Nada migrado, criado ou alterado. v0.4.1 preservada.
 
-## Título original
-# Mar Luz — Etapa 5 (plano revisado): Checkout, Pedidos e Gestão Comercial
+## 1. Avaliação da arquitetura atual (conferida nesta interação)
+- Estoque: toda alteração de saldo passa por `public._stock_apply` (advisory lock por `operation_id`, `FOR UPDATE` da variante, fingerprint md5, snapshots). Trigger `guard_variant_stock_mutation` + ausência de privilégio de coluna para `authenticated` em `physical_stock`/`reserved_stock` (confirmado: nenhum grant de coluna). `stock_movements` append-only por trigger e RLS.
+- Checkout 5.1: `computeCheckoutPreview` recalcula preço/disponibilidade no servidor (somente leitura); regras de preço em `pricing.ts`; validação de cliente compartilhada.
+- Conferência de dados atual: 1 produto, 4 variantes, 27 unidades físicas, 0 reservadas, 6 movimentações; **0 divergências** entre soma do ledger (`quantity_delta`) e `physical_stock`.
+- `pg_cron` e `pg_net` **não estão habilitados** no Supabase externo.
 
-Nada é implementado, migrado ou contratado nesta interação. v0.4.0 e a correção do menu mobile (commit `8bc65dc`) ficam preservadas.
-
-## 1. Plano geral revisado
-Ordem mantida, com dependências:
+## 2. Esquema de dados
 ```text
-5.1 Checkout e identificação (só interface + validação, sem gravar nada)
-  └─► 5.2 Pedidos, estados e reservas (banco, ledger de reserva, acompanhamento)
-        └─► 5.3 Frete e entrega (regras de frete entram no total do pedido)
-              └─► 5.5 Administração de pedidos (operar pedidos de teste, exceções)
-                    └─► 5.4 Pagamentos (provedor aprovado, webhooks, estorno)
-                          └─► ativação controlada do catálogo real
+customers 1─N orders 1─N order_items
+                 │ 1─N stock_reservations ──► product_variants
+                 │ 1─N order_status_history
+                 │ 1─N order_access_tokens (preparado, sem emissão)
+stock_movements.reference_type='order', reference_id=order.id
 ```
-- Pedidos só podem existir com `catalogSource: "database"`; no modo demo o checkout é navegável, mas a finalização fica bloqueada e identificada como demonstrativa.
-- Finalização comercial só é liberada após 5.3 e 5.4 homologadas.
+- `customers`: id, full_name, email, phone, is_test, created_at. Sem unicidade de e-mail; nunca vincula pedidos por e-mail.
+- `orders`: id, public_code (12 caracteres aleatórios, alfabeto sem ambíguos, único), customer_id, environment (`test`|`production`, imutável), status, payment_status, subtotal_cents, shipping_cents (NULL = não cotado), discount_cents (0), total_cents (NULL enquanto frete não cotado), currency `BRL`, reservation_expires_at, address_snapshot jsonb, shipping_snapshot jsonb NULL, payment_snapshot jsonb NULL, operation_id único, request_fingerprint, created_by (admin), created_at, updated_at.
+- `order_items`: snapshots (nome, SKU, tamanho, cor), unit_price_cents, price_source, quantity (1–20), line_total_cents; UNIQUE(order_id, variant_id).
+- `order_status_history`: order_id, from/to status, from/to payment_status, actor_type (`admin`|`system`|`provider`), actor_id, reason, notes, operation_id, created_at. Append-only (trigger igual ao do ledger).
+- `stock_reservations`: order_id, variant_id, quantity, status (`active`|`released`|`consumed`|`expired`), expires_at, timestamps; UNIQUE(order_id, variant_id). Estado da reserva, nunca fonte de saldo.
+- `order_status_transitions`: tabela de regras (from, to, actor_type permitido) — fonte única da máquina de estados.
+- Enums novos: `order_status`, `payment_status`, `reservation_status`, `order_environment`.
 
-## 2. Decisão: auditoria de estoque físico e reservado
-**Escolha: extensão controlada do ledger atual com colunas explícitas por saldo** (em vez de tabela separada de reservas como fonte de saldo).
+## 3. Migração do ledger (aditiva)
+1. Conferência anterior gravada no relatório (contagens e somas acima + checksum por variante).
+2. `ALTER TYPE stock_movement_type ADD VALUE` `reservation`, `reservation_release`, `sale` (migração separada, pois enum novo não pode ser usado na mesma transação).
+3. Colunas `reserved_delta int NOT NULL DEFAULT 0`, `previous_reserved int`, `resulting_reserved int`; preenchimento das 6 linhas antigas com 0/0 (reservado histórico era 0, confirmado). Como o histórico é imutável por trigger, o backfill desativa o trigger apenas dentro da transação da migração e o reativa ao final; nenhuma coluna existente é tocada. Depois, `SET NOT NULL`.
+4. CHECKs por tipo: físicos ⇒ `reserved_delta=0`; reservation ⇒ `quantity_delta=0, reserved_delta>0`; release ⇒ `quantity_delta=0, reserved_delta<0`; sale ⇒ `quantity_delta=reserved_delta<0`. CHECK em `product_variants`: `0 <= reserved_stock <= physical_stock`.
+5. Conferência posterior: mesmos números; `sum(quantity_delta)=physical_stock` e `sum(reserved_delta)=reserved_stock` por variante.
+- `quantity_delta`, `previous_stock`, `resulting_stock` continuam exclusivamente físicos.
+- Rollback: as colunas/CHECKs podem ser removidos; valores de enum não podem ser removidos no Postgres (limitação documentada, inofensiva sem uso). Backup: exportar `pg_dump` das tabelas pelo painel do Supabase antes da migração — o GitHub não guarda dados.
 
-Justificativa: um único ledger mantém uma só rotina de escrita (`_stock_apply`), o mesmo lock por variante e a mesma idempotência por `operation_id` + fingerprint; uma tabela separada criaria um segundo caminho de alteração de `reserved_stock`.
+## 4. Funções transacionais
+- `_stock_apply` estendida (mesma rotina, sem segundo caminho): aceita os três novos tipos com motivos fixos (`order_reservation`, `order_release`, `order_expiry`, `order_sale`) e calcula ambos os saldos sob o mesmo lock. `admin_stock_move` continua recusando tipos de pedido.
+- `_order_create(payload, operation_id, environment, actor)`: valida 1–30 linhas, sem variante repetida, qtd 1–20; carrega produto publicado + categoria ativa + variante ativa; recalcula preço no SQL com a mesma precedência de `pricing.ts` (variante > promoção válida > regular) — teste cruzado garante paridade; trava variantes em ordem de `id`; verifica disponível; cria customer, order, itens, reservas e chama `_stock_apply('reservation')` por item com `operation_id` derivado (`uuid v5(order_op, variant, 'reserve')`); registra histórico `∅→pending_payment`. Idempotência: advisory lock no operation_id + fingerprint; repetição devolve o mesmo pedido, parâmetros diferentes ⇒ `ORDER_OP_CONFLICT`. Qualquer erro reverte tudo.
+- `_order_cancel(order_id, operation_id, actor, reason)`: só a partir de `pending_payment`; libera reservas ativas (`reservation_release`), status `canceled`, payment `expired`→não; payment permanece `pending`→`expired`? Regra: cancelamento antes de pagamento ⇒ payment_status `expired`... simplificado: payment_status inalterado `pending` é ambíguo, então define-se `declined` não; **decisão: payment_status passa a `expired`** (nenhum pagamento possível após cancelamento).
+- `_order_expire(order_id)` e `expire_due_orders(limit)`: libera reservas vencidas, status `expired`, payment `expired`; `FOR UPDATE SKIP LOCKED` evita dupla execução; idempotente (pedidos já finais são ignorados).
+- `_order_confirm_sale` (preparada, **não exposta** em 5.2): converte reserva em `sale`; só será chamada pelo webhook da 5.4.
+- Verificação de vencimento "preguiçosa": toda função de pedido checa `reservation_expires_at < now()` e expira antes de agir.
+- Erros com códigos `ORDER_*` traduzidos em `src/lib/shop/order-errors.ts`.
 
-Mudanças propostas (migração aditiva, sem reescrever linhas existentes):
-- Novas colunas em `stock_movements`: `reserved_delta`, `previous_reserved`, `resulting_reserved`. Linhas históricas recebem `reserved_delta = 0` e `previous/resulting_reserved` iguais ao reservado da época (0 — confirmado na conferência anterior à migração).
-- `quantity_delta`, `previous_stock`, `resulting_stock` continuam significando **somente estoque físico**.
-- Novos tipos: `reservation` (físico 0, reservado +q), `reservation_release` (físico 0, reservado −q), `sale` (físico −q e reservado −q na mesma linha e transação).
-- CHECKs por tipo: `entry/exit/adjustment/opening_balance` exigem `reserved_delta = 0`; `reservation/release` exigem `quantity_delta = 0`; `sale` (baixa de venda totalmente reservada) exige `quantity_delta = reserved_delta < 0` — ambos negativos, reduzindo físico e reservado simultaneamente.
-- Invariantes na mesma transação: `0 ≤ reserved ≤ physical`; disponível nunca negativo após reserva.
-- `stock_reservations` permanece como **estado da reserva** por pedido/variante (active/released/consumed, expires_at), nunca como fonte de saldo; cada mudança de estado chama `_stock_apply`.
-- Manuais (`admin_stock_move`) continuam limitados a entry/exit/adjustment; os tipos de pedido só são aceitos a partir de funções de pedido.
-- Idempotência: `operation_id` determinístico por (pedido, variante, efeito).
-- Telas da Etapa 3 passam a mostrar a coluna de variação reservada.
+## 5. Máquina de estados (5.2)
+| De | Para | Quem | Efeito |
+|---|---|---|---|
+| — | pending_payment | admin (teste) | reserva |
+| pending_payment | canceled | admin | libera reserva |
+| pending_payment | expired | system | libera reserva |
+| pending_payment | needs_review | system | nenhum |
+Modeladas, sem efeito em 5.2: paid, preparing, shipped, delivered e todos os estados financeiros além de pending/expired. Nenhuma função de 5.2 grava `approved`; a única via futura será o provedor (actor_type `provider`, que nenhum caminho de 5.2 aceita). Transições nunca regridem; repetição da mesma transição com o mesmo operation_id é no-op.
 
-## 3. Estados de pedido e pagamento
-Estado operacional (`status`) e financeiro (`payment_status`) separados, transições em tabela de regras, histórico append-only.
+## 6. Reserva e liberação
+- Prazo: `storeConfig`/tabela `commerce_settings.reservation_minutes` = 30 (homologação, ajustável sem código); lido no banco, nunca do navegador.
+- Reserva consome disponível (físico − reservado); duas reservas simultâneas da última unidade serializam no `FOR UPDATE` e a segunda recebe `ORDER_INSUFFICIENT_STOCK`.
+- Telas da Etapa 3 passam a exibir a coluna de variação reservada no histórico (mínima alteração).
 
-- status: `pending_payment`, `paid`, `preparing`, `shipped`, `delivered`, `canceled`, `expired`, `needs_review`.
-- payment_status: `pending`, `approved`, `declined`, `expired`, `refund_pending`, `partially_refunded`, `refunded`.
+## 7. Expiração e cron
+- Recomendação: habilitar `pg_cron` no Supabase externo (a ação é de vocês, no painel do Supabase) e agendar job SQL puro `select public.expire_due_orders(200)` **a cada 5 minutos** = 288 execuções/dia, consulta indexada barata; atraso máximo de liberação ≈ 5 min além dos 30.
+- Alternativa sem cron: só a verificação preguiçosa + botão "expirar vencidos" no admin; reservas vencidas ficariam presas até alguém agir. Por isso o cron fica condicionado à sua decisão.
+- Falhas: cada pedido é processado em sua própria subtransação; erro em um vai para `needs_review` no próximo ciclo sem bloquear os demais.
 
-Regras:
-| Situação | Efeito |
-|---|---|
-| Aprovado no prazo | reserva → `sale`; status `paid` |
-| Pendente | mantém reserva até expirar |
-| Aprovado após expiração | tenta nova reserva; se houver estoque → `paid`; senão `needs_review` (administradora decide estorno ou reposição) |
-| Recusado | `declined`; reserva mantida até expirar para nova tentativa |
-| Cancelado antes do pagamento | libera reserva; `canceled` |
-| Cancelado após pagamento | `canceled` + `refund_pending`; estoque físico volta por entrada `entry/return` só se a peça retornar |
-| Estorno | `refunded`/`partially_refunded` **somente** após confirmação do provedor |
-| Duplicado | ignorado por `provider_event_id` único |
-| Fora de ordem | estado oficial consultado no provedor; transições só avançam conforme a tabela, nunca regridem |
-Inconsistência não prevista → `needs_review`, sem efeito automático.
+## 8. Homologação isolada
+- `environment='test'` é definido **no servidor** a partir de `storeConfig` + sessão admin; o navegador não envia esse campo. Pedidos `production` são recusados pelo banco enquanto `commerce_settings.production_orders_enabled=false` (padrão).
+- Pedidos de teste só são criados por administradora, por uma ação restrita no painel ("Pedido de teste") ou pelos testes; nunca pelo checkout público. Botão de compra continua desabilitado; nenhuma cobrança, nenhum e-mail.
+- Produtos de teste: variantes reais do banco marcadas na criação do teste (o produto existente). Produtos demo não existem no banco e não podem entrar.
+- Limpeza: pedidos de teste são cancelados (liberando reservas pelo ledger); nada é apagado — o histórico fica, filtrável por `environment`. Dados pessoais de teste fictícios e mínimos.
+- Tela única nova: `/admin/pedidos` (lista simples + detalhe com histórico e ações cancelar/expirar). Pode ser adiada para 5.5 se preferirem só testes automatizados.
 
-## 4. Identificação segura da cliente
-- `customers` sem unicidade de e-mail: cada pedido de visitante cria/usa um registro próprio; e-mail não prova identidade e não vincula pedidos anteriores.
-- Acompanhamento: token aleatório de 256 bits, só hash SHA-256 armazenado, expiração (ex.: 30 dias após entrega), revogável pela administradora e renovável por novo link.
-- O link `/pedido/acesso?t=...` troca o token por cookie httpOnly, Secure, SameSite=Lax, restrito ao pedido e com validade curta; a URL é imediatamente limpa (redirect para `/pedido/$codigo`).
-- Código público não é sequencial; acesso sem sessão válida retorna resposta genérica (sem diferenciar "não existe" de "sem permissão"); limite de tentativas.
+## 9. Segurança e permissões
+- Todas as tabelas novas: RLS ligada; `anon` sem nenhum grant; `authenticated` só SELECT com `has_role(admin)`; INSERT/UPDATE/DELETE negados a todos exceto via funções.
+- Funções `_order_*`: SECURITY DEFINER, `search_path=''`, nomes qualificados, `REVOKE EXECUTE FROM public, anon, authenticated`. Wrappers `admin_order_*` (checam `has_role`) com EXECUTE só para `authenticated`; `expire_due_orders` só para `postgres`/cron. Verificação final consultando `pg_proc`/`information_schema.routine_privileges` para garantir que nada de pedido seja chamável pela API pública.
+- Servidor: `src/lib/db/orders.functions.ts` com `requireSupabaseAuth` + checagem de papel, cliente com escopo do usuário (sem service role), validação zod.
+- Acompanhamento por visitante: tabela `order_access_tokens` (hash SHA-256, expires_at, revoked_at) criada, **sem emissão de links** até existir provedor de e-mail homologado. Rota `/pedido/...` não é criada em 5.2.
 
-## 5. Integração checkout × frete × pedidos
-```text
-Navegador: {variantId, qty}[] + contato + endereço + método escolhido
-  ▼
-Servidor (5.1): valida campos e recalcula preços → "prévia" sem gravar
-Servidor (5.3): calcula frete por regra/CEP → cotação com validade
-Servidor (5.2): create_order(itens, cliente, endereço, cotação)
-   recalcula tudo de novo, compara com a prévia exibida;
-   divergência → devolve para revisão; senão grava pedido + reserva
-Servidor (5.4): cria cobrança pelo total do pedido gravado
-Webhook: confere assinatura, id do pagamento, valor, moeda, pedido
-```
-Contratos em `src/lib/shop/checkout.ts` (já existente) serão estendidos com tipos de prévia, cotação e erro.
+## 10. Contratos futuros (só tipos em `src/lib/shop/orders.ts`)
+`ShippingQuote` (5.3, exigida para `total_cents` não nulo), `PaymentIntent`, `ProviderEvent` com `provider_event_id` único, `RefundRequest`, `Reconciliation`. Pedido só pode ir para cobrança com total definitivo (frete cotado) — barrado no banco.
 
-## 6. Subetapa 5.1 — escopo fechado
-Inclui:
-- Rota `/checkout` a partir do carrinho, em etapas: contato → endereço → entrega → revisão.
-- Campos: nome, e-mail, telefone, CEP, endereço, número, complemento, bairro, cidade, UF. CPF não coletado em 5.1 (decidido em 5.4 conforme provedor).
-- Validação de formato no navegador e no servidor (mesmas regras puras em módulo compartilhado).
-- Preenchimento de endereço por CEP (ViaCEP, público, sem credencial) com fallback manual se falhar.
-- Função de servidor de **prévia**: recalcula preços e disponibilidade a partir do catálogo ativo, sem gravar.
-- Etapa de entrega exibe "frete calculado na próxima fase", sem valor.
-- Botão final desabilitado com aviso de funcionalidade futura; no modo demo, aviso adicional.
-- Dados digitados mantidos apenas em memória durante a sessão da página (sem localStorage/sessionStorage); voltar entre etapas não perde dados.
-- Sem logs com dados pessoais.
+## 11. Testes
+- Unitários (vitest): paridade de preço SQL × `pricing.ts` (fixtures), máquina de estados, tradução de erros, schema do payload.
+- Integração SQL (script `scripts/db-tests/orders.sql` executado em transação com ROLLBACK, dados criados e descartados): pedido válido; produto inexistente/despublicado; variante desativada; variante repetida; qtd inválida; preço manipulado ignorado; estoque insuficiente; última unidade concorrente (duas sessões via psql em paralelo); cancelamento e liberação; expiração; repetição e conflito de operation_id; falha intermediária com rollback; reservado > físico barrado pelo CHECK; anon/authenticated sem acesso direto a tabelas e funções; UPDATE direto em reservas negado; `admin_stock_move` da Etapa 3 segue funcionando e respeita reservado; soma do ledger = saldos.
+- Regressão: suíte existente (56), catálogo demo inalterado, build.
 
-Não inclui: pedidos, tabelas, reservas, cobranças, frete com valor, CPF, e-mails.
+## 12. Riscos e dependências
+- Paridade de preço SQL × TS (mitigada por teste); valores de enum irremovíveis; backfill exige desativar o trigger de imutabilidade só na migração; cron depende de habilitação por vocês; reservas abusivas impossíveis em 5.2 (sem pedido público); e-mail transacional segue pendente.
+- Custo: nenhum serviço novo; cron ≈ 288 execuções/dia no plano atual do Supabase.
 
-Critérios de homologação 5.1:
-1. Fluxo completo navegável no celular (393px) e desktop, identidade visual preservada.
-2. Erros de validação claros por campo; correção sem perda dos demais campos.
-3. Prévia do servidor ignora preços enviados pelo navegador e sinaliza itens indisponíveis/divergentes.
-4. Nenhum dado pessoal em localStorage/sessionStorage (verificado no navegador).
-5. Nenhuma alteração no banco (contagens de variantes, saldos e movimentações iguais antes/depois).
-6. Finalização impossível; carrinho, favoritos, admin e menu mobile sem regressão.
-7. Testes unitários de validação e prévia passando; build sem erros.
+## 13. Sequência econômica
+1. Backup + conferência anterior.
+2. Migração A: enums. Migração B: colunas do ledger, CHECKs, backfill, conferência posterior.
+3. Migração C: tabelas de pedidos, grants, RLS, triggers append-only, settings.
+4. Migração D: `_stock_apply` estendida e funções de pedido + revogações.
+5. Testes SQL de integridade.
+6. `orders.functions.ts`, tipos e erros + testes unitários.
+7. (Opcional) `/admin/pedidos` mínimo.
+8. Cron (após sua habilitação).
+9. Documentação (`docs/ARQUITETURA.md`, `AGENTS.md`).
 
-## 7. Arquivos da 5.1 (sequência)
-1. `src/lib/shop/customer-validation.ts` + teste — regras puras de nome, e-mail, telefone, CEP, UF.
-2. `src/lib/shop/checkout.ts` — tipos de prévia e erros (extensão).
-3. `src/lib/shop/checkout-preview.functions.ts` + teste — função de servidor de prévia usando `catalog` e `pricing`.
-4. `src/lib/shop/cep.ts` — consulta ViaCEP com timeout e fallback.
-5. `src/components/shop/checkout/` — `CheckoutSteps`, `ContactStep`, `AddressStep`, `DeliveryStep`, `ReviewStep` reutilizando componentes de formulário existentes.
-6. `src/routes/checkout.tsx` — rota e estado em memória.
-7. `src/routes/carrinho.tsx` — botão "Continuar" leva ao checkout (alteração mínima).
-8. `docs/ARQUITETURA.md` e `AGENTS.md` — contratos e regras da 5.1.
-
-## 8. Retenção de dados (proposta por categoria, a validar com contador/jurídico)
-- Dados de pedido e fiscais: prazo exigido pela legislação fiscal aplicável (obrigação legal).
-- Contato/endereço vinculados ao pedido: enquanto necessário para entrega, trocas e defesa em reclamações do consumidor (execução de contrato / exercício regular de direitos).
-- Tokens e sessões de acompanhamento: até expiração.
-- Logs técnicos: curtos, sem dados pessoais completos.
-- Checkouts não concluídos: não persistidos.
-
-## 9. Segurança das operações futuras
-- Funções de pedido SECURITY DEFINER com `search_path` fixo, EXECUTE revogado de `anon`/`authenticated` e concedido apenas ao papel de servidor; chamadas somente por funções de servidor com validação de parâmetros, limite de tentativas e chave de idempotência.
-- Nenhuma tabela de pedidos legível diretamente pela API pública.
-- Webhooks: assinatura, id do pagamento, valor, moeda e vínculo com o pedido conferidos antes de qualquer efeito.
-
-## 10. Riscos, custos e requisitos externos
-- Decisões pendentes de vocês: provedor de pagamento (Mercado Pago, Pagar.me, Asaas ou Stripe — tarifas confirmadas nas páginas oficiais antes da escolha), política de frete (CEP de origem, regiões, valores, prazos, retirada), prazo de reserva, coleta de CPF, textos de privacidade e trocas.
-- Expiração de reservas exige agendamento (cron no Supabase externo); custo de execução a definir com a frequência.
-- E-mails transacionais (link de acompanhamento) exigem serviço de envio e domínio próprio — necessário antes da 5.2 ser homologada.
-- Riscos: reservas abusivas (limite + prazo curto), webhook perdido (conciliação periódica), divergência demo/real (bloqueio no demo), ViaCEP indisponível (preenchimento manual).
-- 5.1 não tem custo externo nem novas bibliotecas.
+## Critérios de homologação 5.2
+Todos os testes da seção 11 passando; conferência antes/depois idêntica; nenhum acesso público; botão de compra desabilitado; catálogo em demo; build sem erros.
