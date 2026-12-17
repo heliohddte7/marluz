@@ -1,6 +1,12 @@
-# Mar Luz — Subetapa 5.2: Pedidos, estados e reservas (plano revisado)
+# Mar Luz — Subetapa 5.2: Pedidos, estados e reservas (plano aprovado)
 
-Somente planejamento. Nenhuma migração, tabela ou código nesta interação. v0.4.1 preservada.
+Execução autorizada somente do escopo 5.2. 5.3 não será iniciada.
+
+## 0. Pré-requisitos (bloqueantes antes de qualquer migração)
+- Conexão com o Supabase externo: **restabelecida e confirmada em 17/12** (1 produto, 4 variantes, 27 físicas, 0 reservadas, 6 movimentações — iguais a 05/12).
+- Estrutura atual conferida nas migrações e no banco; contagens e checksum por variante registrados no relatório.
+- Backup recuperável do PostgreSQL: não consigo gerá-lo nem comprová-lo daqui. A execução para antes da primeira migração até vocês confirmarem um backup concluído (painel do Supabase → Database → Backups, ou exportação feita por vocês).
+- v0.4.1 no GitHub: confirmo pela tag/commit no histórico git local; se a tag não aparecer, informo e sigo apenas com a confirmação de vocês.
 
 ## 1. Avaliação da arquitetura atual
 Conferido nas migrações aplicadas (`20261201142847_…` da Etapa 3) e na consulta de dados de 05/12:
@@ -105,8 +111,8 @@ Estado financeiro passa a incluir **`not_started`** (pagamento nunca iniciado) �
 - Sem cobranças, sem e-mails, botão de compra desabilitado, catálogo em demo.
 - Limpeza: pedidos de teste são cancelados (liberando reserva pelo ledger); nada é apagado. Ao fim da homologação, o produto de teste é arquivado e o saldo zerado por saída justificada — histórico preservado e filtrável por `environment`/`is_test`.
 
-## 8. Interface administrativa mínima
-Somente se necessária para homologação funcional: `/admin/pedidos-teste` com criar pedido de teste (produto de teste), listar, ver histórico, cancelar, enviar/resolver revisão e expirar vencidos. Sem painel comercial (fica para 5.5). Tela de movimentações ganha a coluna "variação reservada".
+## 8. Interface administrativa mínima (obrigatória)
+`/admin/pedidos-teste` com criar pedido de teste (produto de teste), listar, ver histórico, cancelar, enviar/resolver revisão e expirar vencidos. Sem painel comercial (fica para 5.5). Tela de movimentações ganha a coluna "variação reservada".
 
 ## 9. Segurança e permissões
 - Tabelas novas: RLS ativa; nenhum grant a `anon`; `authenticated` só SELECT com `has_role(admin)`; nenhum INSERT/UPDATE/DELETE direto (só pelas funções). Históricos com trigger de imutabilidade.
@@ -130,15 +136,15 @@ D. Unitários (vitest): paridade de preço SQL × `pricing.ts`, máquina de esta
 Paridade de preço SQL × TS (teste cruzado); enum irremovível; conexão de leitura do banco hoje com falha; pg_cron depende de vocês; e-mail transacional pendente; produto de teste nunca pode ser publicado (garantido no banco). Custo: nenhum serviço novo; cron ≈ 288 execuções/dia.
 
 ## 13. Sequência econômica
-1. Restabelecer leitura do banco, backup e conferência anterior.
+1. Confirmação do backup por vocês e conferência anterior.
 2. Migração A (enum) → Migração B (ledger e CHECKs) → conferência posterior.
 3. Migração C: `is_test`, tabelas de pedidos, settings, grants, RLS, triggers.
 4. Migração D: funções com REVOKE/GRANT na criação, papel `marluz_jobs`.
 5. Produto de teste via cadastro existente (saldo inicial pelo ledger).
 6. Testes A, B e C.
 7. `orders.functions.ts`, tipos, erros e testes D.
-8. Tela mínima de pedidos de teste (se aprovada).
-9. Cron após habilitação por vocês.
+8. Tela `/admin/pedidos-teste` + testes no navegador (desktop e celular).
+9. Cron: apenas preparado e documentado; extensão e job só com autorização específica. Expiração automática fica pendente até ativação e validação.
 10. `docs/ARQUITETURA.md` e `AGENTS.md`.
 
 ## Critérios de homologação 5.2
