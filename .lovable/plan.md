@@ -23,14 +23,14 @@ products.is_test ─► somente variantes de produtos de teste entram em pedidos
 stock_movements.reference_type='order', reference_id=order.id
 commerce_settings (linha única) · order_job_runs (log do cron)
 ```
-- `products.is_test boolean NOT NULL DEFAULT false` (coluna aditiva, não altera dados existentes). CHECK/trigger: produto de teste nunca pode ter `status='active'`, logo nunca é público (RLS já exige active).
+- `products.is_test boolean NOT NULL DEFAULT false` (coluna aditiva, não altera dados existentes). CHECK: `NOT (is_test AND status = 'active')` — produto de teste fica sempre em rascunho (ou arquivado) e nunca é público; RLS do catálogo público inalterada.
 - `customers`: id, full_name, email, phone, environment, created_at. Sem unicidade de e-mail; nunca vincula pedidos por e-mail.
 - `orders`: id, public_code (12 caracteres aleatórios, único), customer_id, environment (`test`|`production`, imutável), status, payment_status, subtotal_cents, shipping_cents NULL (não cotado), discount_cents 0, total_cents NULL até frete, currency BRL, reservation_expires_at, review_deadline_at NULL, address_snapshot, shipping_snapshot NULL, payment_snapshot NULL, operation_id único, request_fingerprint, created_by, timestamps.
 - `order_items`: snapshots (nome, SKU, tamanho, cor), unit_price_cents, price_source, quantity 1–20, line_total_cents; UNIQUE(order_id, variant_id).
 - `order_status_history`: from/to status, from/to payment_status, actor_type (`admin`|`system`|`provider`), actor_id, reason, notes, operation_id, created_at. Append-only.
 - `stock_reservations`: order_id, variant_id, quantity, status (`active`|`released`|`consumed`|`expired`), expires_at, timestamps; UNIQUE(order_id, variant_id).
 - `order_status_transitions`: tabela de regras, fonte única da máquina de estados.
-- `commerce_settings`: reservation_minutes (30), review_hold_hours (24), production_orders_enabled (false), test_orders_enabled (false).
+- `commerce_settings`: reservation_minutes (30), review_hold_hours (24), production_orders_enabled (false), test_orders_enabled (false). As duas chaves são independentes; nenhuma decide o ambiente de um pedido.
 - `order_job_runs`: started_at, finished_at, processed, failed, error_summary (sem dados pessoais).
 
 ## 3. Migração do ledger (aditiva, sem reescrever o histórico)
@@ -52,7 +52,11 @@ commerce_settings (linha única) · order_job_runs (log do cron)
 ## 4. Funções transacionais
 Todas `SECURITY DEFINER`, `search_path=''`, nomes qualificados, e **na mesma migração de criação**: `REVOKE ALL … FROM PUBLIC, anon, authenticated`, seguido de GRANT apenas ao papel necessário.
 - `_stock_apply` estendida (mesma rotina e lock, sem segundo caminho): calcula físico e reservado juntos; valida `0 <= reservado <= físico` antes de gravar. `admin_stock_move` continua recusando tipos de pedido e passa a respeitar o reservado (já respeita).
-- `_order_create(payload, operation_id, actor)`: ambiente decidido no banco (ver §7); valida 1–30 linhas, variante não repetida, qtd 1–20; exige produto `is_test` em ambiente de teste (e não-teste em produção, que segue bloqueado); variante ativa; recalcula preço no SQL com a precedência de `pricing.ts`; trava variantes em ordem de `id`; verifica disponível; cria cliente, pedido, itens, reservas e `_stock_apply('reservation')` com `operation_id` derivado (uuid v5 de pedido+variante+efeito); histórico inicial. Idempotência por advisory lock + fingerprint; mesmo id com dados diferentes → `ORDER_OP_CONFLICT`. Qualquer erro reverte tudo.
+- Duas rotinas de criação separadas, com o ambiente **fixo no código da função** (nunca parâmetro, nunca derivado de configuração):
+  - `_order_create_test(payload, operation_id, actor)` → grava sempre `environment='test'`. Pré-condições: administradora autenticada (`has_role`), `test_orders_enabled=true`, produto `is_test=true` (aceito em rascunho), variante existente e ativa, preço válido (> 0 pela precedência de `pricing.ts`) e quantidades 1–20. Recusa qualquer produto `is_test=false`.
+  - `_order_create_production(...)` → grava sempre `environment='production'`; **só a assinatura é preparada em 5.2, sem GRANT** e com corpo que recusa (`ORDER_PRODUCTION_DISABLED`). Pré-condições futuras próprias: `production_orders_enabled=true`, produto publicado, categoria ativa, variante ativa, `is_test=false`, frete cotado; nunca aceita produto de teste.
+  - Núcleo comum interno `_order_insert_core(env, lines, …)` sem GRANT, chamado apenas pelas duas: valida 1–30 linhas, variante não repetida, recalcula preço no SQL, trava variantes em ordem de `id`, verifica disponível, cria cliente, pedido, itens, reservas e `_stock_apply('reservation')` com `operation_id` derivado (uuid v5 de pedido+variante+efeito), histórico inicial. Idempotência por advisory lock + fingerprint; mesmo id com dados diferentes → `ORDER_OP_CONFLICT`. Qualquer erro reverte tudo.
+  - `orders.environment` é imutável (trigger) e todas as operações posteriores (cancelar, expirar, revisar) conferem que a rotina chamada corresponde ao ambiente do pedido: ações de teste só atuam em pedidos `test`.
 - `_order_cancel`, `_order_expire`, `_order_flag_review`, `_order_resolve_review` conforme §5.
 - `expire_due_orders(limit)`: processa vencidos com `FOR UPDATE SKIP LOCKED`, um pedido por subtransação; idempotente; grava `order_job_runs`.
 - `_order_confirm_sale` preparada e **sem GRANT a ninguém além do dono** em 5.2.
@@ -82,15 +86,22 @@ Estado financeiro passa a incluir **`not_started`** (pagamento nunca iniciado) �
 ## 6. Prazo e expiração (cron)
 - Prazo de reserva lido de `commerce_settings` (30 min em homologação, ajustável sem código).
 - Recomendação: pg_cron com **chamada SQL direta** `select public.expire_due_orders(200)` a cada 5 minutos (288 execuções/dia, consulta indexada leve; atraso máximo ≈ 5 min além do prazo). **Sem pg_net.**
-- Papel executor: papel dedicado `marluz_jobs` (NOLOGIN), com EXECUTE apenas em `expire_due_orders`; o job roda como esse papel, que não lê nem grava tabelas diretamente.
-- Monitoramento: `order_job_runs` + `cron.job_run_details`; o painel mostra o último ciclo e alerta se passar de 30 min sem execução ou houver falhas.
+- Executor — revisão da proposta `marluz_jobs NOLOGIN`: no pg_cron o job roda como o usuário registrado em `cron.job.username` e, no modo padrão, o agendador abre uma conexão como esse usuário; um papel NOLOGIN não conseguiria conectar. A compatibilidade com o Supabase externo **não está verificada** e será testada antes de adotar qualquer papel dedicado. Estratégia suportada adotada:
+  - Agenda: `postgres` (papel que o Supabase usa para pg_cron), via `cron.schedule('marluz-expire-orders', '*/5 * * * *', $$select public.expire_due_orders(200)$$)`.
+  - Executa: `postgres`, mas o comando é fixo e chama uma única função limitada (lote de 200, só pedidos vencidos, só libera reservas); nenhum SQL dinâmico.
+  - Permissões: `expire_due_orders` com EXECUTE revogado de PUBLIC/anon/authenticated; só o dono (`postgres`) executa. Nenhum privilégio adicional criado.
+  - Alternativa de menor privilégio (só se o teste confirmar suporte): papel dedicado com LOGIN, sem senha utilizável externamente, apenas EXECUTE nessa função, agendado com `cron.schedule_in_database(..., username := ...)`.
+- Monitoramento: `order_job_runs` (início, fim, processados, falhas, sem dados pessoais) + `cron.job_run_details` (status/mensagem); o painel mostra o último ciclo e alerta se passar de 30 min sem execução ou houver falhas.
+- Teste de execução real (após vocês habilitarem pg_cron): pedido de teste com prazo de 1 min; aguardar o ciclo; conferir pedido `expired`, reserva liberada, movimento `reservation_release` único, linha em `order_job_runs` e `succeeded` em `cron.job_run_details`; repetir o ciclo e confirmar que nada muda (idempotência).
+- Desativar: `select cron.alter_job(<jobid>, active := false)` (pausa) ou `select cron.unschedule('marluz-expire-orders')` (remove); a verificação preguiçosa e a ação manual continuam funcionando.
 - Recuperação: como o job reprocessa tudo que venceu, um intervalo sem execução é recuperado no ciclo seguinte; a verificação preguiçosa cobre ações feitas antes disso.
 - **pg_cron não será habilitado por mim**: é uma ação de vocês no Supabase; até lá, o painel terá a ação "expirar vencidos".
 
 ## 7. Homologação isolada
 - Produto de teste dedicado ("[TESTE] Peça de homologação", `is_test=true`, status draft, 2–3 variantes com saldo inicial próprio por `opening_balance`). O estoque comercial existente não é usado em reservas de teste.
-- Ambiente decidido no banco: `environment='test'` sempre que `production_orders_enabled=false`; o navegador não envia ambiente. Pedidos de teste exigem `test_orders_enabled=true` + administradora autenticada + produto `is_test`.
-- Pedidos de produção bloqueados no banco nesta subetapa.
+- Ambiente fixado pela rotina (§4): o painel de homologação só chama `admin_order_create_test`, que só produz pedidos `test`; o navegador não envia ambiente e mudar configurações não converte teste em comercial. Pedidos de teste ficam identificados como teste para sempre.
+- `test_orders_enabled` e `production_orders_enabled` começam `false`; a homologação liga apenas `test_orders_enabled`.
+- Pedidos de produção impossíveis em 5.2 (rotina sem GRANT e recusando).
 - Sem cobranças, sem e-mails, botão de compra desabilitado, catálogo em demo.
 - Limpeza: pedidos de teste são cancelados (liberando reserva pelo ledger); nada é apagado. Ao fim da homologação, o produto de teste é arquivado e o saldo zerado por saída justificada — histórico preservado e filtrável por `environment`/`is_test`.
 
@@ -106,7 +117,7 @@ Somente se necessária para homologação funcional: `/admin/pedidos-teste` com 
 `ShippingQuote` (5.3; exigida para `total_cents` não nulo), `PaymentIntent`, `ProviderEvent` (`provider_event_id` único), `RefundRequest`, `Reconciliation`. Cobrança só com total definitivo — barrado no banco.
 
 ## 11. Testes
-A. **SQL transacional com rollback** (`scripts/db-tests/orders.sql`, tudo em BEGIN…ROLLBACK): pedido válido; produto inexistente, despublicado, não-teste; variante desativada; variante repetida; qtd inválida; preço manipulado ignorado; estoque insuficiente; cancelamento/liberação; expiração; needs_review e vencimento da revisão; repetição e conflito de operation_id; falha intermediária e rollback completo; reservado > físico recusado pelo CHECK; movimentos antigos ainda aceitos e novos tipos aceitos/recusados conforme §3; UPDATE/DELETE direto em reservas e históricos negado; `admin_stock_move` da Etapa 3 funcionando.
+A. **SQL transacional com rollback** (`scripts/db-tests/orders.sql`, tudo em BEGIN…ROLLBACK): pedido válido com produto de teste **em rascunho**; recusa com `test_orders_enabled=false`, sem papel admin, produto `is_test=false` (inclusive publicado); `environment` sempre `test` mesmo com `production_orders_enabled=true`; rotina de produção recusando; tentativa de publicar produto de teste recusada; catálogo público sem o produto de teste; produto inexistente, despublicado, não-teste; variante desativada; variante repetida; qtd inválida; preço manipulado ignorado; estoque insuficiente; cancelamento/liberação; expiração; needs_review e vencimento da revisão; repetição e conflito de operation_id; falha intermediária e rollback completo; reservado > físico recusado pelo CHECK; movimentos antigos ainda aceitos e novos tipos aceitos/recusados conforme §3; UPDATE/DELETE direto em reservas e históricos negado; `admin_stock_move` da Etapa 3 funcionando.
 B. **Concorrência com duas sessões PostgreSQL independentes** (script com duas conexões `psql` em paralelo, sincronizadas por advisory lock de teste), sobre variante de teste com 1 unidade, preparada e limpa pelo próprio script:
    - disputa da última unidade → exatamente uma reserva, a outra `ORDER_INSUFFICIENT_STOCK`;
    - mesmo operation_id nas duas sessões → um pedido, um conjunto de movimentações;
