@@ -259,6 +259,7 @@ export type Database = {
           notes: string | null
           operation_id: string
           performed_by: string | null
+          previous_reserved: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -267,6 +268,8 @@ export type Database = {
           reference_id: string | null
           reference_type: string | null
           request_fingerprint: string
+          reserved_delta: number
+          resulting_reserved: number
           resulting_stock: number
           size_snapshot: string | null
           sku_snapshot: string
@@ -281,6 +284,7 @@ export type Database = {
           notes?: string | null
           operation_id: string
           performed_by?: string | null
+          previous_reserved?: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -289,6 +293,8 @@ export type Database = {
           reference_id?: string | null
           reference_type?: string | null
           request_fingerprint: string
+          reserved_delta?: number
+          resulting_reserved?: number
           resulting_stock: number
           size_snapshot?: string | null
           sku_snapshot: string
@@ -302,6 +308,7 @@ export type Database = {
           notes?: string | null
           operation_id?: string
           performed_by?: string | null
+          previous_reserved?: number
           previous_stock?: number
           product_id?: string
           product_name_snapshot?: string
@@ -310,6 +317,8 @@ export type Database = {
           reference_id?: string | null
           reference_type?: string | null
           request_fingerprint?: string
+          reserved_delta?: number
+          resulting_reserved?: number
           resulting_stock?: number
           size_snapshot?: string | null
           sku_snapshot?: string
@@ -379,6 +388,7 @@ export type Database = {
           notes: string | null
           operation_id: string
           performed_by: string | null
+          previous_reserved: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -387,6 +397,8 @@ export type Database = {
           reference_id: string | null
           reference_type: string | null
           request_fingerprint: string
+          reserved_delta: number
+          resulting_reserved: number
           resulting_stock: number
           size_snapshot: string | null
           sku_snapshot: string
@@ -413,6 +425,7 @@ export type Database = {
           notes: string | null
           operation_id: string
           performed_by: string | null
+          previous_reserved: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -421,6 +434,8 @@ export type Database = {
           reference_id: string | null
           reference_type: string | null
           request_fingerprint: string
+          reserved_delta: number
+          resulting_reserved: number
           resulting_stock: number
           size_snapshot: string | null
           sku_snapshot: string
@@ -458,6 +473,7 @@ export type Database = {
           notes: string | null
           operation_id: string
           performed_by: string | null
+          previous_reserved: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -466,6 +482,8 @@ export type Database = {
           reference_id: string | null
           reference_type: string | null
           request_fingerprint: string
+          reserved_delta: number
+          resulting_reserved: number
           resulting_stock: number
           size_snapshot: string | null
           sku_snapshot: string
