@@ -680,7 +680,7 @@ export type Database = {
           notes?: string | null
           operation_id: string
           performed_by?: string | null
-          previous_reserved?: number
+          previous_reserved: number
           previous_stock: number
           product_id: string
           product_name_snapshot: string
@@ -690,7 +690,7 @@ export type Database = {
           reference_type?: string | null
           request_fingerprint: string
           reserved_delta?: number
-          resulting_reserved?: number
+          resulting_reserved: number
           resulting_stock: number
           size_snapshot?: string | null
           sku_snapshot: string
@@ -813,6 +813,71 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _expire_due_orders_core: {
+        Args: {
+          p_environment?: Database["public"]["Enums"]["order_environment"]
+          p_limit: number
+        }
+        Returns: string
+      }
+      _order_cancel: {
+        Args: { p_actor: string; p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      _order_confirm_sale: {
+        Args: { p_actor: string; p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      _order_create_production: {
+        Args: { p_actor: string; p_operation_id: string; p_payload: Json }
+        Returns: string
+      }
+      _order_create_test: {
+        Args: { p_actor: string; p_operation_id: string; p_payload: Json }
+        Returns: string
+      }
+      _order_effect_operation_id: {
+        Args: { p_effect: string; p_order_id: string; p_variant_id: string }
+        Returns: string
+      }
+      _order_expire: {
+        Args: {
+          p_environment: Database["public"]["Enums"]["order_environment"]
+          p_operation_id: string
+          p_order_id: string
+        }
+        Returns: string
+      }
+      _order_flag_review: {
+        Args: { p_actor: string; p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      _order_insert_core: {
+        Args: {
+          p_actor: string
+          p_environment: Database["public"]["Enums"]["order_environment"]
+          p_operation_id: string
+          p_payload: Json
+        }
+        Returns: string
+      }
+      _order_resolve_review: {
+        Args: { p_actor: string; p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      _order_transition: {
+        Args: {
+          p_actor_id: string
+          p_actor_type: Database["public"]["Enums"]["order_actor_type"]
+          p_expected_environment?: Database["public"]["Enums"]["order_environment"]
+          p_notes: string
+          p_operation_id: string
+          p_order_id: string
+          p_reason: string
+          p_to_status: Database["public"]["Enums"]["order_status"]
+        }
+        Returns: string
+      }
       _stock_apply: {
         Args: {
           p_actor: string
@@ -893,6 +958,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_expire_due_test_orders: {
+        Args: { p_limit?: number }
+        Returns: string
+      }
       admin_list_actors: {
         Args: { _ids: string[] }
         Returns: {
@@ -900,7 +969,27 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_order_cancel_test: {
+        Args: { p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      admin_order_create_test: {
+        Args: { p_operation_id: string; p_payload: Json }
+        Returns: string
+      }
+      admin_order_flag_review_test: {
+        Args: { p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
+      admin_order_resolve_review_test: {
+        Args: { p_operation_id: string; p_order_id: string }
+        Returns: string
+      }
       admin_save_product: { Args: { payload: Json }; Returns: string }
+      admin_set_test_orders_enabled: {
+        Args: { p_enabled: boolean }
+        Returns: boolean
+      }
       admin_stock_move: {
         Args: {
           p_notes?: string
@@ -941,6 +1030,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      expire_due_orders: { Args: { p_limit?: number }; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
