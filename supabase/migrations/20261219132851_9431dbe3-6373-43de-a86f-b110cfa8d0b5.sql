@@ -1,0 +1,20 @@
+CREATE INDEX order_access_tokens_order_id_idx ON public.order_access_tokens (order_id);
+
+DROP POLICY "admin read customers" ON public.customers;
+CREATE POLICY "admin read customers" ON public.customers FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read orders" ON public.orders;
+CREATE POLICY "admin read orders" ON public.orders FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read order_items" ON public.order_items;
+CREATE POLICY "admin read order_items" ON public.order_items FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read order_status_history" ON public.order_status_history;
+CREATE POLICY "admin read order_status_history" ON public.order_status_history FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read stock_reservations" ON public.stock_reservations;
+CREATE POLICY "admin read stock_reservations" ON public.stock_reservations FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read order_access_tokens" ON public.order_access_tokens;
+CREATE POLICY "admin read order_access_tokens" ON public.order_access_tokens FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read order_status_transitions" ON public.order_status_transitions;
+CREATE POLICY "admin read order_status_transitions" ON public.order_status_transitions FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read commerce_settings" ON public.commerce_settings;
+CREATE POLICY "admin read commerce_settings" ON public.commerce_settings FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
+DROP POLICY "admin read order_job_runs" ON public.order_job_runs;
+CREATE POLICY "admin read order_job_runs" ON public.order_job_runs FOR SELECT TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()), 'admin'::public.app_role)));
