@@ -490,7 +490,14 @@ export type Database = {
     Enums: {
       app_role: "admin"
       product_status: "draft" | "active" | "archived"
-      stock_movement_type: "opening_balance" | "entry" | "exit" | "adjustment"
+      stock_movement_type:
+        | "opening_balance"
+        | "entry"
+        | "exit"
+        | "adjustment"
+        | "reservation"
+        | "reservation_release"
+        | "sale"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -620,7 +627,15 @@ export const Constants = {
     Enums: {
       app_role: ["admin"],
       product_status: ["draft", "active", "archived"],
-      stock_movement_type: ["opening_balance", "entry", "exit", "adjustment"],
+      stock_movement_type: [
+        "opening_balance",
+        "entry",
+        "exit",
+        "adjustment",
+        "reservation",
+        "reservation_release",
+        "sale",
+      ],
     },
   },
 } as const
